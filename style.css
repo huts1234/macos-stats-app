@@ -1,0 +1,275 @@
+/* macOS 风格小组件（GTK4 独立应用） */
+
+window.ms-window {
+    background: transparent;
+}
+
+.ms-scroll {
+    background: transparent;
+}
+
+.ms-scroll scrollbar {
+    background: transparent;
+    border: none;
+}
+
+.ms-scroll scrollbar slider {
+    min-width: 4px;
+    min-height: 32px;
+    border-radius: 4px;
+    background-color: rgba(235, 235, 245, 0.24);
+    border: none;
+}
+
+.ms-scroll scrollbar slider:hover {
+    background-color: rgba(235, 235, 245, 0.42);
+}
+
+.ms-scroll-light scrollbar slider {
+    background-color: rgba(60, 60, 67, 0.22);
+}
+
+.ms-scroll-light scrollbar slider:hover {
+    background-color: rgba(60, 60, 67, 0.38);
+}
+
+.ms-shell {
+    font-family: "Red Hat Text", "Noto Sans CJK SC", "Noto Sans", sans-serif;
+    background-color: rgba(24, 24, 27, 0.88);
+    border-radius: 22px;
+    padding: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ms-shell label {
+    color: #f2f2f7;
+}
+
+.ms-card {
+    background-color: rgba(255, 255, 255, 0.065);
+    border-radius: 14px;
+    padding: 11px 13px;
+}
+
+.ms-card:hover {
+    background-color: rgba(255, 255, 255, 0.085);
+}
+
+.ms-title {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.ms-sub,
+.ms-meta {
+    font-size: 11px;
+    color: rgba(235, 235, 245, 0.55);
+}
+
+.ms-clock {
+    font-size: 22px;
+    font-weight: 600;
+}
+
+.ms-date {
+    font-size: 11px;
+    color: rgba(235, 235, 245, 0.55);
+}
+
+.ms-card-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(235, 235, 245, 0.72);
+}
+
+.ms-card-value {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.ms-row-label {
+    font-size: 11px;
+    color: rgba(235, 235, 245, 0.62);
+}
+
+.ms-row-value {
+    font-size: 11px;
+    color: rgba(235, 235, 245, 0.85);
+}
+
+.ms-gpu-name {
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.ms-gpu-util {
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.ms-ext-name {
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.ms-ext-sub {
+    font-size: 10px;
+    color: rgba(235, 235, 245, 0.52);
+}
+
+.ms-net-row {
+    min-height: 14px;
+}
+
+/* 圆环显示方式 */
+
+.ms-ring-value {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.ms-ring-caption {
+    font-size: 10px;
+    color: rgba(235, 235, 245, 0.55);
+}
+
+.ms-light .ms-ring-caption {
+    color: rgba(60, 60, 67, 0.55);
+}
+
+.ms-warn {
+    color: #ff9f0a;
+}
+
+.ms-danger {
+    color: #ff453a;
+}
+
+.ms-badge {
+    background-color: rgba(100, 210, 255, 0.18);
+    color: #64D2FF;
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 9px;
+    font-weight: 700;
+}
+
+.ms-shell .ms-close,
+.ms-shell .ms-pin,
+.ms-shell .ms-mode {
+    background-color: rgba(255, 255, 255, 0.10);
+    background-image: none;
+    color: rgba(235, 235, 245, 0.8);
+    border: none;
+    box-shadow: none;
+    border-radius: 9px;
+    min-width: 20px;
+    min-height: 20px;
+    padding: 0 5px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ms-shell .ms-pin {
+    font-size: 9px;
+    padding: 0 6px;
+}
+
+.ms-shell .ms-mode {
+    font-size: 10px;
+    padding: 0 7px;
+}
+
+.ms-shell .ms-close:hover {
+    background-color: rgba(255, 69, 58, 0.85);
+    color: #ffffff;
+}
+
+.ms-shell .ms-pin:hover,
+.ms-shell .ms-mode:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.ms-shell .ms-pin:checked {
+    background-color: rgba(10, 132, 255, 0.85);
+    color: #ffffff;
+}
+
+/* 浅色主题 */
+
+.ms-light {
+    background-color: rgba(250, 250, 252, 0.90);
+    border-color: rgba(0, 0, 0, 0.06);
+}
+
+.ms-light label {
+    color: #1c1c1e;
+}
+
+.ms-light .ms-card {
+    background-color: rgba(0, 0, 0, 0.045);
+}
+
+.ms-light .ms-card:hover {
+    background-color: rgba(0, 0, 0, 0.065);
+}
+
+.ms-light .ms-sub,
+.ms-light .ms-meta {
+    color: rgba(60, 60, 67, 0.55);
+}
+
+.ms-light .ms-date {
+    color: rgba(60, 60, 67, 0.55);
+}
+
+.ms-light .ms-card-title {
+    color: rgba(60, 60, 67, 0.72);
+}
+
+.ms-light .ms-row-label {
+    color: rgba(60, 60, 67, 0.62);
+}
+
+.ms-light .ms-row-value {
+    color: rgba(60, 60, 67, 0.88);
+}
+
+.ms-light .ms-close,
+.ms-light .ms-pin,
+.ms-light .ms-mode {
+    background-color: rgba(0, 0, 0, 0.07);
+    color: rgba(60, 60, 67, 0.85);
+}
+
+.ms-light .ms-close:hover {
+    background-color: rgba(255, 69, 58, 0.85);
+    color: #ffffff;
+}
+
+.ms-light .ms-pin:hover,
+.ms-light .ms-mode:hover {
+    background-color: rgba(0, 0, 0, 0.09);
+}
+
+.ms-light .ms-pin:checked {
+    background-color: rgba(10, 132, 255, 0.85);
+    color: #ffffff;
+}
+
+.ms-light .ms-badge {
+    background-color: rgba(0, 122, 255, 0.12);
+    color: #007aff;
+}
+
+.ms-light .ms-ext-sub {
+    color: rgba(60, 60, 67, 0.52);
+}
+
+.ms-light .ms-warn {
+    color: #c77700;
+}
+
+.ms-light .ms-danger {
+    color: #d70015;
+}
