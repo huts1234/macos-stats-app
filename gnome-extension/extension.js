@@ -21,8 +21,8 @@ const RETRY_DELAY_MS = 80;
 const RECHECK_DELAY_MS = 250;
 const MAX_ATTEMPTS = 50;
 
-const WIDGET_BUS_NAME = 'io.github.huts.MacosStats.WidgetManagerV2';
-const WIDGET_PATH = '/io/github/huts/MacosStats/WidgetManagerV2';
+const WIDGET_BUS_NAME = 'io.github.huts.MacosStats.WidgetManagerV3';
+const WIDGET_PATH = '/io/github/huts/MacosStats/WidgetManagerV3';
 const WIDGET_IFACE = 'io.github.huts.MacosStats.WidgetManager';
 
 const WIDGET_XML = `
@@ -186,6 +186,13 @@ function resizeWindow(win, x, y, width, height) {
 
 function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
+}
+
+function rectanglesOverlap(a, b, gap = 8) {
+    return !(a.x + a.width + gap <= b.x ||
+        b.x + b.width + gap <= a.x ||
+        a.y + a.height + gap <= b.y ||
+        b.y + b.height + gap <= a.y);
 }
 
 function setSkipTaskbar(win, skip) {
@@ -385,9 +392,18 @@ export default class MacosStatsPositioner extends Extension {
     _exportWidgetManager(connection) {
         if (this._dbusRegistrationIds.length > 0)
             return;
+        const debug = message => {
+            try {
+                GLib.file_set_contents('/tmp/opencode/widget-manager-export.log', `${message}\n`);
+            } catch (e) {
+                // ignore
+            }
+        };
+        debug(`export-start path=${WIDGET_PATH}`);
         try {
             const nodeInfo = Gio.DBusNodeInfo.new_for_xml(WIDGET_XML);
             const interfaceInfo = nodeInfo.interfaces[0];
+            debug(`xml-ready interfaces=${nodeInfo.interfaces.length}`);
             const registrationId = connection.register_object(
                 WIDGET_PATH,
                 interfaceInfo,
@@ -423,7 +439,9 @@ export default class MacosStatsPositioner extends Extension {
                 null,
                 null);
             this._dbusRegistrationIds.push(registrationId);
+            debug(`registered id=${registrationId}`);
         } catch (e) {
+            debug(`export-error ${e.message}`);
             console.error(`[macos-stats-widgets] 导出窗口管理接口失败: ${e.message}`);
         }
     }
@@ -599,6 +617,21 @@ export default class MacosStatsPositioner extends Extension {
         return [Math.round(rect.x), Math.round(rect.y)];
     }
 
+    _canPlace(id, x, y, width, height, gap = 8) {
+        const candidate = {x, y, width, height};
+        for (const [otherId, win] of this._widgetWindows ?? []) {
+            if (otherId === id)
+                continue;
+            try {
+                if (rectanglesOverlap(candidate, win.get_frame_rect(), gap))
+                    return false;
+            } catch (e) {
+                // 窗口可能已经销毁
+            }
+        }
+        return true;
+    }
+
     GetWidgetPosition(id) {
         const win = this._findWidgetWindow(id);
         const position = win ? this._positionOf(win) : [-1, -1];
@@ -611,10 +644,11 @@ export default class MacosStatsPositioner extends Extension {
             return new GLib.Variant('(b)', [false]);
         const rect = win.get_frame_rect();
         const area = workAreaFor(win);
-        const moved = moveWindow(
-            win,
-            clamp(x, area.x, area.x + area.width - rect.width),
-            clamp(y, area.y, area.y + area.height - rect.height));
+        const nextX = clamp(x, area.x, area.x + area.width - rect.width);
+        const nextY = clamp(y, area.y, area.y + area.height - rect.height);
+        if (!this._canPlace(id, nextX, nextY, rect.width, rect.height))
+            return new GLib.Variant('(b)', [false]);
+        const moved = moveWindow(win, nextX, nextY);
         return new GLib.Variant('(b)', [moved]);
     }
 
@@ -639,6 +673,8 @@ export default class MacosStatsPositioner extends Extension {
         const area = workAreaFor(win);
         const nextWidth = clamp(width, 160, area.width);
         const nextHeight = clamp(height, 100, area.height);
+        if (!this._canPlace(id, rect.x, rect.y, nextWidth, nextHeight))
+            return new GLib.Variant('(b)', [false]);
         const resized = resizeWindow(win, rect.x, rect.y, nextWidth, nextHeight);
         return new GLib.Variant('(b)', [resized]);
     }

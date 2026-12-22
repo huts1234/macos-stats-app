@@ -84,9 +84,10 @@ export const WidgetWindow = GObject.registerClass(
             this._manager = params.manager ?? new WidgetManagerClient();
             this._destroyed = false;
             this._dragging = false;
-            this._nativeDrag = false;
             this._dragStart = null;
+            this._lastValidPosition = null;
             this._lastDragUpdate = 0;
+            this._overlap = false;
             this._menu = null;
             this._badgeTimer = 0;
 
@@ -156,6 +157,16 @@ export const WidgetWindow = GObject.registerClass(
                 this._dragBadge.set_visible(false);
         }
 
+        _setOverlap(active) {
+            this._overlap = active;
+            if (active)
+                this._overlay.add_css_class('ms-widget-overlap');
+            else
+                this._overlay.remove_css_class('ms-widget-overlap');
+            if (active)
+                this._showDragBadge('不能与其他组件重叠', 0);
+        }
+
         _showDragBadge(text, duration = 800) {
             if (this._badgeTimer) {
                 GLib.source_remove(this._badgeTimer);
@@ -174,50 +185,56 @@ export const WidgetWindow = GObject.registerClass(
 
         _installGestures() {
             this._dragGesture = new Gtk.GestureDrag();
-            this._dragGesture.connect('drag-begin', (_gesture, startX, startY) => {
-                // 使用 GDK 原生移动手势，Wayland 下由合成器直接移动窗口，
-                // 不依赖 GNOME 扩展 D-Bus；扩展可用时仍在结束后做网格吸附。
-                const event = this._dragGesture.get_current_event();
-                const seat = Gdk.Display.get_default().get_default_seat();
-                const device = event?.get_device?.() ?? seat?.get_pointer?.() ?? null;
-                const timestamp = event?.get_time?.() ?? Gdk.CURRENT_TIME;
+            this._dragGesture.connect('drag-begin', () => {
                 this._dragging = true;
-                this._nativeDrag = false;
+                this._dragStart = this._manager.getPosition(this._record.id);
+                this._lastValidPosition = this._dragStart;
+                this._setOverlap(false);
                 this._setDragging(true);
-                try {
-                    Gdk.Toplevel.prototype.begin_move.call(
-                        this.get_surface(), device, Gdk.BUTTON_PRIMARY,
-                        startX, startY, timestamp);
-                    this._nativeDrag = true;
-                } catch (e) {
-                    this._dragStart = this._manager.getPosition(this._record.id);
-                }
             });
             this._dragGesture.connect('drag-update', (_gesture, offsetX, offsetY) => {
-                if (!this._dragging || this._nativeDrag || !this._dragStart)
+                if (!this._dragging || !this._dragStart)
                     return;
                 const now = GLib.get_monotonic_time();
                 if (now - this._lastDragUpdate < 40_000)
                     return;
                 this._lastDragUpdate = now;
-                this._manager.move(
+                const moved = this._manager.move(
                     this._record.id,
                     this._dragStart.x + offsetX,
                     this._dragStart.y + offsetY);
+                if (moved) {
+                    this._lastValidPosition = {
+                        x: this._dragStart.x + offsetX,
+                        y: this._dragStart.y + offsetY,
+                    };
+                    if (this._overlap) {
+                        this._setOverlap(false);
+                        this._showDragBadge('拖动中 · 松开吸附', 0);
+                    }
+                } else {
+                    this._setOverlap(true);
+                }
             });
             this._dragGesture.connect('drag-end', () => {
                 let snapped = false;
                 if (this._dragging) {
+                    if (this._overlap && this._lastValidPosition) {
+                        this._manager.move(
+                            this._record.id,
+                            this._lastValidPosition.x,
+                            this._lastValidPosition.y);
+                    }
                     const gridSize = this._service?.gridSize ?? 20;
                     const position = this._manager.snap(this._record.id, gridSize);
-                    if (position) {
-                        this._service?.updateWidgetPosition(this._record.id, position);
+                    if (position && this._service?.updateWidgetPosition(this._record.id, position)) {
                         snapped = true;
                     }
                 }
                 this._dragging = false;
-                this._nativeDrag = false;
                 this._dragStart = null;
+                this._lastValidPosition = null;
+                this._setOverlap(false);
                 this._setDragging(false);
                 if (snapped)
                     this._showDragBadge('已吸附到网格', 800);
