@@ -352,8 +352,12 @@ window.ms-widget-window {
     color: #ff9f0a;
 }
 
+.ms-widget-date {
+    padding: 2px 2px 6px;
+}
+
 .ms-widget-day-number {
-    font-size: 64px;
+    font-size: 60px;
     font-weight: 700;
 }
 

@@ -562,7 +562,7 @@ export const WidgetSettingsDialog = GObject.registerClass(
 
         const minHeight = {
             featured: 240,
-            date: 180,
+            date: 200,
             month: 370,
             combo: 380,
             agenda: 400,
