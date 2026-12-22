@@ -21,8 +21,8 @@ const RETRY_DELAY_MS = 80;
 const RECHECK_DELAY_MS = 250;
 const MAX_ATTEMPTS = 50;
 
-const WIDGET_BUS_NAME = 'io.github.huts.MacosStats.WidgetManagerV4';
-const WIDGET_PATH = '/io/github/huts/MacosStats/WidgetManagerV4';
+const WIDGET_BUS_NAME = 'io.github.huts.MacosStats.WidgetManagerV5';
+const WIDGET_PATH = '/io/github/huts/MacosStats/WidgetManagerV5';
 const WIDGET_IFACE = 'io.github.huts.MacosStats.WidgetManager';
 
 const WIDGET_XML = `
@@ -88,6 +88,25 @@ function readWidgetRecord(id) {
     if (!Array.isArray(state.widgets))
         return null;
     return state.widgets.find(widget => widget.id === id) ?? null;
+}
+
+function saveWidgetRect(id, rect) {
+    const path = widgetsPath();
+    const state = readJson(path, {widgets: []});
+    if (!Array.isArray(state.widgets))
+        return;
+    const widget = state.widgets.find(item => item.id === id);
+    if (!widget)
+        return;
+    widget.x = Math.round(rect.x);
+    widget.y = Math.round(rect.y);
+    widget.width = Math.round(rect.width);
+    widget.height = Math.round(rect.height);
+    try {
+        GLib.file_set_contents(path, JSON.stringify(state, null, 2));
+    } catch (e) {
+        console.error(`[macos-stats-widgets] 保存组件位置失败: ${e.message}`);
+    }
 }
 
 function windowInfo(win) {
@@ -291,6 +310,9 @@ export default class MacosStatsPositioner extends Extension {
         this._dbusConnection = null;
         this._dbusObject = null;
         this._dbusRegistrationIds = [];
+        this._actionGroup = null;
+        this._actionGroupId = 0;
+        this._widgetLastValid = new Map();
 
         this._windowCreatedId = global.display.connect(
             'window-created', (_display, win) => this._onWindowCreated(win));
@@ -387,81 +409,57 @@ export default class MacosStatsPositioner extends Extension {
         if (!this._enabled)
             return;
         this._dbusConnection = connection;
-        this._exportWidgetManager(connection);
+        this._exportWidgetActions(connection);
     }
 
-    _exportWidgetManager(connection) {
-        if (this._dbusRegistrationIds.length > 0)
+    _exportWidgetActions(connection) {
+        if (this._actionGroupId)
             return;
-        const debug = message => {
-            try {
-                GLib.file_set_contents('/tmp/opencode/widget-manager-export.log', `${message}\n`);
-            } catch (e) {
-                // ignore
-            }
-        };
-        debug(`export-start path=${WIDGET_PATH}`);
-        try {
-            const nodeInfo = Gio.DBusNodeInfo.new_for_xml(WIDGET_XML);
-            const interfaceInfo = nodeInfo.interfaces[0];
-            debug(`xml-ready interfaces=${nodeInfo.interfaces.length}`);
-            const registrationId = connection.register_object(
-                WIDGET_PATH,
-                interfaceInfo,
-                (_connection, _sender, _path, _iface, method, parameters, invocation) => {
-                    try {
-                        const args = parameters.deep_unpack();
-                        let result = null;
-                        switch (method) {
-                        case 'GetWidgetPosition':
-                            result = this.GetWidgetPosition(...args);
-                            break;
-                        case 'MoveWidget':
-                            result = this.MoveWidget(...args);
-                            break;
-                        case 'CanPlaceWidget':
-                            result = this.CanPlaceWidget(...args);
-                            break;
-                        case 'SnapWidget':
-                            result = this.SnapWidget(...args);
-                            break;
-                        case 'ResizeWidget':
-                            result = this.ResizeWidget(...args);
-                            break;
-                        default:
-                            invocation.return_dbus_error(
-                                'org.freedesktop.DBus.Error.UnknownMethod',
-                                `未知方法: ${method}`);
-                            return;
-                        }
-                        invocation.return_value(result);
-                    } catch (e) {
-                        invocation.return_dbus_error(
-                            'org.gnome.gjs.JSError.Error', e.message);
-                    }
-                },
-                null,
-                null);
-            this._dbusRegistrationIds.push(registrationId);
-            debug(`registered id=${registrationId}`);
-        } catch (e) {
-            debug(`export-error ${e.message}`);
-            console.error(`[macos-stats-widgets] 导出窗口管理接口失败: ${e.message}`);
-        }
+        this._actionGroup = new Gio.SimpleActionGroup();
+
+        const nudge = new Gio.SimpleAction({
+            name: 'NudgeWidget',
+            parameter_type: new GLib.VariantType('(sii)'),
+        });
+        nudge.connect('activate', (_action, parameters) => {
+            const [id, dx, dy] = parameters.deep_unpack();
+            this._nudgeWidget(id, dx, dy);
+        });
+        this._actionGroup.add_action(nudge);
+
+        const snap = new Gio.SimpleAction({
+            name: 'SnapWidget',
+            parameter_type: new GLib.VariantType('(si)'),
+        });
+        snap.connect('activate', (_action, parameters) => {
+            const [id, gridSize] = parameters.deep_unpack();
+            this._snapWidget(id, gridSize);
+        });
+        this._actionGroup.add_action(snap);
+
+        const resize = new Gio.SimpleAction({
+            name: 'ResizeWidget',
+            parameter_type: new GLib.VariantType('(sii)'),
+        });
+        resize.connect('activate', (_action, parameters) => {
+            const [id, width, height] = parameters.deep_unpack();
+            this._resizeWidget(id, width, height);
+        });
+        this._actionGroup.add_action(resize);
+
+        this._actionGroupId = connection.export_action_group(WIDGET_PATH, this._actionGroup);
     }
 
     _onBusLost() {
-        if (this._dbusConnection) {
-            for (const id of this._dbusRegistrationIds) {
-                try {
-                    this._dbusConnection.unregister_object(id);
-                } catch (e) {
-                    // ignore
-                }
+        if (this._dbusConnection && this._actionGroupId) {
+            try {
+                this._dbusConnection.unexport_action_group(this._actionGroupId);
+            } catch (e) {
+                // ignore
             }
         }
-        this._dbusRegistrationIds = [];
-        this._dbusObject = null;
+        this._actionGroupId = 0;
+        this._actionGroup = null;
         this._dbusConnection = null;
     }
 
@@ -536,6 +534,7 @@ export default class MacosStatsPositioner extends Extension {
             const signalId = win.connect('unmanaged', () => {
                 if (this._widgetWindows.get(id) === win)
                     this._widgetWindows.delete(id);
+                this._widgetLastValid.delete(id);
                 this._widgetSignals.delete(id);
             });
             this._widgetSignals.set(id, signalId);
@@ -574,6 +573,7 @@ export default class MacosStatsPositioner extends Extension {
             const clampedX = clamp(x, area.x, area.x + area.width - rect.width);
             const clampedY = clamp(y, area.y, area.y + area.height - rect.height);
             moveWindow(win, clampedX, clampedY);
+            this._widgetLastValid.set(id, {x: clampedX, y: clampedY});
             try {
                 win.lower();
             } catch (e) {
@@ -619,6 +619,54 @@ export default class MacosStatsPositioner extends Extension {
     _positionOf(win) {
         const rect = win.get_frame_rect();
         return [Math.round(rect.x), Math.round(rect.y)];
+    }
+
+    _nudgeWidget(id, dx, dy) {
+        const win = this._findWidgetWindow(id);
+        if (!win)
+            return;
+        const rect = win.get_frame_rect();
+        const area = workAreaFor(win);
+        const x = clamp(rect.x + dx, area.x, area.x + area.width - rect.width);
+        const y = clamp(rect.y + dy, area.y, area.y + area.height - rect.height);
+        moveWindow(win, x, y);
+        if (this._canPlace(id, x, y, rect.width, rect.height))
+            this._widgetLastValid.set(id, {x, y});
+    }
+
+    _snapWidget(id, gridSize) {
+        const win = this._findWidgetWindow(id);
+        if (!win)
+            return;
+        const rect = win.get_frame_rect();
+        const step = Math.max(8, Math.round(gridSize));
+        const x = Math.round(rect.x / step) * step;
+        const y = Math.round(rect.y / step) * step;
+        let finalRect = rect;
+        if (this._canPlace(id, x, y, rect.width, rect.height)) {
+            moveWindow(win, x, y);
+            finalRect = {...rect, x, y};
+            this._widgetLastValid.set(id, {x, y});
+        } else {
+            const last = this._widgetLastValid.get(id) ?? {x: rect.x, y: rect.y};
+            moveWindow(win, last.x, last.y);
+            finalRect = {...rect, x: last.x, y: last.y};
+        }
+        saveWidgetRect(id, finalRect);
+    }
+
+    _resizeWidget(id, width, height) {
+        const win = this._findWidgetWindow(id);
+        if (!win)
+            return;
+        const rect = win.get_frame_rect();
+        const area = workAreaFor(win);
+        const nextWidth = clamp(width, 160, area.width);
+        const nextHeight = clamp(height, 100, area.height);
+        if (!this._canPlace(id, rect.x, rect.y, nextWidth, nextHeight))
+            return;
+        resizeWindow(win, rect.x, rect.y, nextWidth, nextHeight);
+        saveWidgetRect(id, {...rect, width: nextWidth, height: nextHeight});
     }
 
     _canPlace(id, x, y, width, height, gap = 8) {

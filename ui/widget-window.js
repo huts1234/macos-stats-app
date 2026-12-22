@@ -84,10 +84,9 @@ export const WidgetWindow = GObject.registerClass(
             this._manager = params.manager ?? new WidgetManagerClient();
             this._destroyed = false;
             this._dragging = false;
-            this._dragStart = null;
-            this._lastValidPosition = null;
+            this._lastOffsetX = 0;
+            this._lastOffsetY = 0;
             this._lastDragUpdate = 0;
-            this._overlap = false;
             this._menu = null;
             this._badgeTimer = 0;
 
@@ -157,16 +156,6 @@ export const WidgetWindow = GObject.registerClass(
                 this._dragBadge.set_visible(false);
         }
 
-        _setOverlap(active) {
-            this._overlap = active;
-            if (active)
-                this._overlay.add_css_class('ms-widget-overlap');
-            else
-                this._overlay.remove_css_class('ms-widget-overlap');
-            if (active)
-                this._showDragBadge('不能与其他组件重叠', 0);
-        }
-
         _showDragBadge(text, duration = 800) {
             if (this._badgeTimer) {
                 GLib.source_remove(this._badgeTimer);
@@ -187,63 +176,31 @@ export const WidgetWindow = GObject.registerClass(
             this._dragGesture = new Gtk.GestureDrag();
             this._dragGesture.connect('drag-begin', () => {
                 this._dragging = true;
-                this._dragStart = this._manager.getPosition(this._record.id);
-                this._lastValidPosition = this._dragStart;
-                this._setOverlap(false);
+                this._lastOffsetX = 0;
+                this._lastOffsetY = 0;
                 this._setDragging(true);
             });
             this._dragGesture.connect('drag-update', (_gesture, offsetX, offsetY) => {
-                if (!this._dragging || !this._dragStart)
+                if (!this._dragging)
                     return;
                 const now = GLib.get_monotonic_time();
                 if (now - this._lastDragUpdate < 40_000)
                     return;
                 this._lastDragUpdate = now;
-                const target = {
-                    x: this._dragStart.x + offsetX,
-                    y: this._dragStart.y + offsetY,
-                };
-                const moved = this._manager.move(this._record.id, target.x, target.y);
-                if (!moved) {
-                    this._setOverlap(true);
+                const dx = offsetX - this._lastOffsetX;
+                const dy = offsetY - this._lastOffsetY;
+                if (dx === 0 && dy === 0)
                     return;
-                }
-                const allowed = this._manager.canPlace(
-                    this._record.id,
-                    target.x,
-                    target.y,
-                    this._record.width,
-                    this._record.height);
-                if (allowed) {
-                    this._lastValidPosition = target;
-                    if (this._overlap) {
-                        this._setOverlap(false);
-                        this._showDragBadge('拖动中 · 松开吸附', 0);
-                    }
-                } else {
-                    this._setOverlap(true);
-                }
+                this._lastOffsetX = offsetX;
+                this._lastOffsetY = offsetY;
+                this._manager.nudge(this._record.id, dx, dy);
             });
             this._dragGesture.connect('drag-end', () => {
-                let snapped = false;
-                if (this._dragging) {
-                    if (this._overlap && this._lastValidPosition) {
-                        this._manager.move(
-                            this._record.id,
-                            this._lastValidPosition.x,
-                            this._lastValidPosition.y);
-                    }
-                    const gridSize = this._service?.gridSize ?? 20;
-                    const position = this._manager.snap(this._record.id, gridSize);
-                    if (position && this._service?.updateWidgetPosition(this._record.id, position)) {
-                        snapped = true;
-                    }
-                }
+                const snapped = this._dragging &&
+                    this._manager.snap(this._record.id, this._service?.gridSize ?? 20);
                 this._dragging = false;
-                this._dragStart = null;
-                this._lastValidPosition = null;
-                this._setOverlap(false);
                 this._setDragging(false);
+                this._service?.reloadFromDisk();
                 if (snapped)
                     this._showDragBadge('已吸附到网格', 800);
             });
