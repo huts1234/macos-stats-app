@@ -186,7 +186,8 @@ export const WidgetWindow = GObject.registerClass(
                 this._setDragging(true);
                 try {
                     Gdk.Toplevel.prototype.begin_move.call(
-                        this, device, Gdk.BUTTON_PRIMARY, startX, startY, timestamp);
+                        this.get_surface(), device, Gdk.BUTTON_PRIMARY,
+                        startX, startY, timestamp);
                     this._nativeDrag = true;
                 } catch (e) {
                     this._dragStart = this._manager.getPosition(this._record.id);
