@@ -275,6 +275,7 @@ export default class MacosStatsPositioner extends Extension {
         this._widgetSignals = new Map();
         this._dbusConnection = null;
         this._dbusObject = null;
+        this._dbusRegistrationIds = [];
 
         this._windowCreatedId = global.display.connect(
             'window-created', (_display, win) => this._onWindowCreated(win));
@@ -382,25 +383,62 @@ export default class MacosStatsPositioner extends Extension {
     }
 
     _exportWidgetManager(connection) {
-        if (this._dbusObject)
+        if (this._dbusRegistrationIds.length > 0)
             return;
         try {
-            this._dbusObject = Gio.DBusExportedObject.wrapJSObject(WIDGET_XML, this);
-            this._dbusObject.export(connection, WIDGET_PATH);
+            const nodeInfo = Gio.DBusNodeInfo.new_for_xml(WIDGET_XML);
+            const interfaceInfo = nodeInfo.interfaces[0];
+            const registrationId = connection.register_object(
+                WIDGET_PATH,
+                interfaceInfo,
+                (_connection, _sender, _path, _iface, method, parameters, invocation) => {
+                    try {
+                        const args = parameters.deep_unpack();
+                        let result = null;
+                        switch (method) {
+                        case 'GetWidgetPosition':
+                            result = this.GetWidgetPosition(...args);
+                            break;
+                        case 'MoveWidget':
+                            result = this.MoveWidget(...args);
+                            break;
+                        case 'SnapWidget':
+                            result = this.SnapWidget(...args);
+                            break;
+                        case 'ResizeWidget':
+                            result = this.ResizeWidget(...args);
+                            break;
+                        default:
+                            invocation.return_dbus_error(
+                                'org.freedesktop.DBus.Error.UnknownMethod',
+                                `未知方法: ${method}`);
+                            return;
+                        }
+                        invocation.return_value(result);
+                    } catch (e) {
+                        invocation.return_dbus_error(
+                            'org.gnome.gjs.JSError.Error', e.message);
+                    }
+                },
+                null,
+                null);
+            this._dbusRegistrationIds.push(registrationId);
         } catch (e) {
             console.error(`[macos-stats-widgets] 导出窗口管理接口失败: ${e.message}`);
-            this._dbusObject = null;
         }
     }
 
     _onBusLost() {
-        if (this._dbusObject) {
-            try {
-                this._dbusObject.unexport();
-            } catch (e) {
-                // ignore
+        if (this._dbusConnection) {
+            for (const id of this._dbusRegistrationIds) {
+                try {
+                    this._dbusConnection.unregister_object(id);
+                } catch (e) {
+                    // ignore
+                }
             }
         }
+        this._dbusRegistrationIds = [];
         this._dbusObject = null;
         this._dbusConnection = null;
     }
@@ -570,13 +608,14 @@ export default class MacosStatsPositioner extends Extension {
     MoveWidget(id, x, y) {
         const win = this._findWidgetWindow(id);
         if (!win)
-            return false;
+            return new GLib.Variant('(b)', [false]);
         const rect = win.get_frame_rect();
         const area = workAreaFor(win);
-        return moveWindow(
+        const moved = moveWindow(
             win,
             clamp(x, area.x, area.x + area.width - rect.width),
             clamp(y, area.y, area.y + area.height - rect.height));
+        return new GLib.Variant('(b)', [moved]);
     }
 
     SnapWidget(id, gridSize) {
@@ -595,12 +634,13 @@ export default class MacosStatsPositioner extends Extension {
     ResizeWidget(id, width, height) {
         const win = this._findWidgetWindow(id);
         if (!win)
-            return false;
+            return new GLib.Variant('(b)', [false]);
         const rect = win.get_frame_rect();
         const area = workAreaFor(win);
         const nextWidth = clamp(width, 160, area.width);
         const nextHeight = clamp(height, 100, area.height);
-        return resizeWindow(win, rect.x, rect.y, nextWidth, nextHeight);
+        const resized = resizeWindow(win, rect.x, rect.y, nextWidth, nextHeight);
+        return new GLib.Variant('(b)', [resized]);
     }
 
     /**

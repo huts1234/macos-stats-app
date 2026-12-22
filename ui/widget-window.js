@@ -2,6 +2,7 @@
 
 import Gdk from 'gi://Gdk?version=4.0';
 import GdkPixbuf from 'gi://GdkPixbuf';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
 
@@ -83,6 +84,9 @@ export const WidgetWindow = GObject.registerClass(
             this._manager = params.manager ?? new WidgetManagerClient();
             this._destroyed = false;
             this._dragging = false;
+            this._nativeDrag = false;
+            this._dragStart = null;
+            this._lastDragUpdate = 0;
             this._menu = null;
 
             this.add_css_class('ms-widget-window');
@@ -131,11 +135,26 @@ export const WidgetWindow = GObject.registerClass(
                 const device = event?.get_device?.() ?? seat?.get_pointer?.() ?? null;
                 const timestamp = event?.get_time?.() ?? Gdk.CURRENT_TIME;
                 this._dragging = true;
+                this._nativeDrag = false;
                 try {
-                    this.begin_move(device, Gdk.BUTTON_PRIMARY, startX, startY, timestamp);
+                    Gdk.Toplevel.prototype.begin_move.call(
+                        this, device, Gdk.BUTTON_PRIMARY, startX, startY, timestamp);
+                    this._nativeDrag = true;
                 } catch (e) {
-                    console.warn(`[macos-stats-widgets] 原生拖动失败: ${e.message}`);
+                    this._dragStart = this._manager.getPosition(this._record.id);
                 }
+            });
+            this._dragGesture.connect('drag-update', (_gesture, offsetX, offsetY) => {
+                if (!this._dragging || this._nativeDrag || !this._dragStart)
+                    return;
+                const now = GLib.get_monotonic_time();
+                if (now - this._lastDragUpdate < 40_000)
+                    return;
+                this._lastDragUpdate = now;
+                this._manager.move(
+                    this._record.id,
+                    this._dragStart.x + offsetX,
+                    this._dragStart.y + offsetY);
             });
             this._dragGesture.connect('drag-end', () => {
                 if (this._dragging) {
@@ -145,6 +164,8 @@ export const WidgetWindow = GObject.registerClass(
                         this._service?.updateWidgetPosition(this._record.id, position);
                 }
                 this._dragging = false;
+                this._nativeDrag = false;
+                this._dragStart = null;
             });
             this._overlay.add_controller(this._dragGesture);
 
