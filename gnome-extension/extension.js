@@ -21,8 +21,8 @@ const RETRY_DELAY_MS = 80;
 const RECHECK_DELAY_MS = 250;
 const MAX_ATTEMPTS = 50;
 
-const WIDGET_BUS_NAME = 'io.github.huts.MacosStats.WidgetManager';
-const WIDGET_PATH = '/io/github/huts/MacosStats/WidgetManager';
+const WIDGET_BUS_NAME = 'io.github.huts.MacosStats.WidgetManagerV2';
+const WIDGET_PATH = '/io/github/huts/MacosStats/WidgetManagerV2';
 const WIDGET_IFACE = 'io.github.huts.MacosStats.WidgetManager';
 
 const WIDGET_XML = `
@@ -296,6 +296,14 @@ export default class MacosStatsPositioner extends Extension {
             this._monitorsChangedId = 0;
         }
 
+        // 先导出对象，再申请总线名；即使名字刚被旧实例释放，对象也已就绪。
+        try {
+            this._dbusConnection = Gio.bus_get_sync(Gio.BusType.SESSION, null);
+            this._exportWidgetManager(this._dbusConnection);
+        } catch (e) {
+            console.error(`[macos-stats-widgets] 连接会话总线失败: ${e.message}`);
+        }
+
         this._dbusNameId = Gio.bus_own_name(
             Gio.BusType.SESSION,
             WIDGET_BUS_NAME,
@@ -380,6 +388,12 @@ export default class MacosStatsPositioner extends Extension {
         if (!this._enabled)
             return;
         this._dbusConnection = connection;
+        this._exportWidgetManager(connection);
+    }
+
+    _exportWidgetManager(connection) {
+        if (this._dbusObject)
+            return;
         try {
             this._dbusObject = Gio.DBusExportedObject.wrapJSObject(WIDGET_XML, this);
             this._dbusObject.export(connection, WIDGET_PATH);
@@ -552,7 +566,8 @@ export default class MacosStatsPositioner extends Extension {
 
     GetWidgetPosition(id) {
         const win = this._findWidgetWindow(id);
-        return win ? this._positionOf(win) : [-1, -1];
+        const position = win ? this._positionOf(win) : [-1, -1];
+        return new GLib.Variant('((ii))', [position]);
     }
 
     MoveWidget(id, x, y) {
@@ -570,14 +585,14 @@ export default class MacosStatsPositioner extends Extension {
     SnapWidget(id, gridSize) {
         const win = this._findWidgetWindow(id);
         if (!win)
-            return [-1, -1];
+            return new GLib.Variant('((ii))', [[-1, -1]]);
 
         const step = Math.max(8, Math.round(gridSize));
         const [x, y] = this._positionOf(win);
         const snappedX = Math.round(x / step) * step;
         const snappedY = Math.round(y / step) * step;
         this.MoveWidget(id, snappedX, snappedY);
-        return this._positionOf(win);
+        return new GLib.Variant('((ii))', [this._positionOf(win)]);
     }
 
     ResizeWidget(id, width, height) {
