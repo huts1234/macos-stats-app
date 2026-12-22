@@ -1,0 +1,14 @@
+{
+    "uuid": "macos-stats-ding@huts",
+    "name": "桌面图标 · 小组件兼容",
+    "description": "继承系统 Ding，并在桌面右键菜单中增加“添加桌面小组件”和“桌面小组件设置”。",
+    "shell-version": [
+        "45",
+        "46",
+        "47",
+        "48",
+        "49",
+        "50"
+    ],
+    "version": 1
+}

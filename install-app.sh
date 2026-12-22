@@ -145,7 +145,7 @@ EOF
         fi
     fi
 
-    # 6.1 Ding 桌面右键菜单补丁（用户目录副本，不修改系统文件）
+    # 6.1 Ding 兼容扩展（继承系统 Ding，不修改系统文件）
     if [[ "${WITH_HELPER}" -eq 1 && -x "${SOURCE_DIR}/scripts/patch-ding.sh" ]]; then
         if ! "${SOURCE_DIR}/scripts/patch-ding.sh"; then
             echo "警告：Ding 右键补丁未应用，桌面空白处暂时不会显示“添加桌面小组件”。" >&2

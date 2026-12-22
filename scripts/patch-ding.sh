@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# 在用户目录创建 Ding 的补丁副本，只增加“添加桌面小组件”右键菜单。
-# 不修改 /usr/share 中的系统文件；卸载本项目时由 unpatch-ding.sh 删除副本。
+# 安装 Ding 兼容扩展：继承系统 Ding，但启动带小组件右键菜单的应用副本。
+# 不修改 /usr/share；卸载时由 unpatch-ding.sh 恢复系统 Ding。
 
 set -euo pipefail
 
-UUID="ding@rastersoft.com"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 SOURCE=""
-TARGET="${HOME}/.local/share/gnome-shell/extensions/${UUID}"
-MARKER="${TARGET}/.macos-stats-patched"
+APP_TARGET="${HOME}/.local/share/macos-stats/ding"
+MARKER="${APP_TARGET}/.macos-stats-patched"
+WRAPPER_UUID="macos-stats-ding@huts"
+WRAPPER_DIR="${HOME}/.local/share/gnome-shell/extensions/${WRAPPER_UUID}"
 BIN_PATH="${HOME}/.local/bin/macos-stats"
 
 for candidate in \
-    "/usr/share/gnome-shell/extensions/${UUID}" \
-    "/usr/local/share/gnome-shell/extensions/${UUID}"; do
+    "/usr/share/gnome-shell/extensions/ding@rastersoft.com" \
+    "/usr/local/share/gnome-shell/extensions/ding@rastersoft.com"; do
     if [[ -f "${candidate}/app/desktopManager.js" ]]; then
         SOURCE="${candidate}"
         break
@@ -20,21 +22,15 @@ for candidate in \
 done
 
 if [[ -z "${SOURCE}" ]]; then
-    echo "未找到 Ding 桌面图标扩展，跳过桌面右键补丁。"
+    echo "未找到 Ding 桌面图标扩展，跳过桌面右键兼容扩展。"
     exit 0
 fi
 
-if [[ -e "${TARGET}" && ! -f "${MARKER}" ]]; then
-    echo "用户目录已存在未标记的 Ding 副本：${TARGET}" >&2
-    echo "为避免覆盖你的修改，已跳过桌面右键补丁。" >&2
-    exit 2
-fi
+rm -rf "${APP_TARGET}"
+mkdir -p "${APP_TARGET}"
+cp -a "${SOURCE}/app" "${APP_TARGET}/app"
 
-rm -rf "${TARGET}"
-mkdir -p "${TARGET}"
-cp -a "${SOURCE}/." "${TARGET}/"
-
-python3 - "${TARGET}/app/desktopManager.js" "${BIN_PATH}" <<'PY'
+python3 - "${APP_TARGET}/app/desktopManager.js" "${BIN_PATH}" <<'PY'
 import pathlib
 import sys
 
@@ -43,7 +39,7 @@ bin_path = sys.argv[2]
 text = path.read_text(encoding='utf-8')
 
 if '添加桌面小组件' in text:
-    raise SystemExit('Ding 副本已经包含小组件菜单，未重复 patch。')
+    raise SystemExit('Ding 应用副本已经包含小组件菜单，未重复 patch。')
 
 needle = '        this._menu.show_all();'
 if text.count(needle) != 1:
@@ -116,5 +112,61 @@ path.write_text(text, encoding='utf-8')
 PY
 
 touch "${MARKER}"
-echo "已创建 Ding 右键补丁副本：${TARGET}"
-echo "请注销并重新登录，使桌面右键菜单生效。"
+
+# 删除旧方案创建的同 UUID 用户副本；Ubuntu 会忽略它，留着只会干扰排查。
+OLD_USER_DING="${HOME}/.local/share/gnome-shell/extensions/ding@rastersoft.com"
+if [[ -f "${OLD_USER_DING}/.macos-stats-patched" ]]; then
+    rm -rf "${OLD_USER_DING}"
+fi
+
+mkdir -p "${WRAPPER_DIR}"
+cp "${SCRIPT_DIR}/ding-wrapper-metadata.json" "${WRAPPER_DIR}/metadata.json"
+DING_URI="$(python3 - "${SOURCE}/extension.js" <<'PY'
+import pathlib
+import sys
+print(pathlib.Path(sys.argv[1]).as_uri())
+PY
+)"
+python3 - "${SCRIPT_DIR}/ding-wrapper.js" "${WRAPPER_DIR}/extension.js" "${DING_URI}" <<'PY'
+import pathlib
+import sys
+source = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
+pathlib.Path(sys.argv[2]).write_text(
+    source.replace('@DING_EXTENSION_URI@', sys.argv[3]), encoding='utf-8')
+PY
+
+# 禁用系统 Ding，启用兼容扩展。disabled-extensions 对 Ubuntu 会话模式扩展同样有效。
+python3 - <<'PY'
+import ast
+import subprocess
+
+
+def read(key):
+    value = subprocess.check_output(
+        ['gsettings', 'get', 'org.gnome.shell', key], text=True).strip()
+    if value.startswith('@as '):
+        value = value[4:]
+    return ast.literal_eval(value) if value else []
+
+
+def write(key, values):
+    unique = list(dict.fromkeys(values))
+    text = '[' + ', '.join("'" + item.replace("'", "\\'") + "'" for item in unique) + ']'
+    subprocess.run(['gsettings', 'set', 'org.gnome.shell', key, text], check=True)
+
+
+enabled = read('enabled-extensions')
+disabled = read('disabled-extensions')
+enabled = [item for item in enabled if item != 'ding@rastersoft.com']
+if 'macos-stats-ding@huts' not in enabled:
+    enabled.append('macos-stats-ding@huts')
+if 'ding@rastersoft.com' not in disabled:
+    disabled.append('ding@rastersoft.com')
+disabled = [item for item in disabled if item != 'macos-stats-ding@huts']
+write('enabled-extensions', enabled)
+write('disabled-extensions', disabled)
+PY
+
+echo "已安装 Ding 兼容扩展：${WRAPPER_DIR}"
+echo "已创建带小组件菜单的 Ding 应用副本：${APP_TARGET}"
+echo "请注销并重新登录，使兼容扩展生效。"

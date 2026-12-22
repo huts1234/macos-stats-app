@@ -25,7 +25,8 @@ cd macos-stats-app
 | `~/.local/share/icons/hicolor/scalable/apps/macos-stats.svg` | 应用图标 |
 | `~/.config/autostart/macos-stats.desktop` | 开机自启动 |
 | `~/.local/share/gnome-shell/extensions/macos-stats-pos@huts/` | 窗口辅助扩展（贴右 / 所有工作区 / 不进 dock / 桌面组件管理） |
-| `~/.local/share/gnome-shell/extensions/ding@rastersoft.com/` | 可选的 Ding 用户级补丁副本（桌面右键添加组件，卸载自动恢复系统 Ding） |
+| `~/.local/share/gnome-shell/extensions/macos-stats-ding@huts/` | Ding 兼容扩展（继承系统 Ding，增加桌面右键小组件菜单） |
+| `~/.local/share/macos-stats/ding/` | 带小组件菜单的 Ding 应用副本 |
 
 只装应用、不装备定位扩展：
 
@@ -99,7 +100,7 @@ Wayland 协议**禁止应用自行设置窗口位置**（GTK4 也因此没有 `m
 
 ## 桌面小组件
 
-安装辅助扩展和 Ding 补丁后，在**桌面空白处右键**：
+安装辅助扩展和 Ding 兼容扩展后，在**桌面空白处右键**。Ubuntu 会阻止用户副本直接覆盖系统 Ding，因此本项目使用独立 UUID 的兼容扩展继承系统 Ding，并启动带右键菜单的应用副本，不修改 `/usr/share`：
 
 ```text
 添加桌面小组件
@@ -224,7 +225,7 @@ journalctl --user -b -o cat | grep -iE "macos|gjs"
 - **AMD 核显显存偏小/偏大**：APU 无独立显存，显示的是共享显存（GTT），这是正常的
 - **NVIDIA 卡片不显示**：确认 `nvidia-smi` 可用且有权限
 - **外接硬盘没出现**：确认已挂载（在「文件」中打开一次），再等几秒
-- **桌面右键没有“添加桌面小组件”**：确认已注销并重新登录；检查 `~/.local/share/gnome-shell/extensions/ding@rastersoft.com/.macos-stats-patched` 是否存在。若安装时提示已有未标记的 Ding 用户副本，说明安装器为保护你的修改而跳过了补丁
+- **桌面右键没有“添加桌面小组件”**：确认已注销并重新登录；检查 `~/.local/share/gnome-shell/extensions/macos-stats-ding@huts/` 和 `~/.local/share/macos-stats/ding/.macos-stats-patched` 是否存在，并确认 `gnome-extensions info macos-stats-ding@huts` 为 `ACTIVE`
 - **小组件无法拖动**：确认 `macos-stats-pos@huts` 扩展为 `ACTIVE`；Wayland 下必须由扩展代劳
 - **在线图片没有更新**：未配置 Unsplash Key 时会自动回退本地图片，这是预期行为
 
