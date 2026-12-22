@@ -37,6 +37,18 @@ export function makeColumn(spacing = 0) {
     return new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing});
 }
 
+export function makeWidgetHeader(title) {
+    const row = makeRow(6);
+    row.add_css_class('ms-widget-header');
+    const dot = new Gtk.Box();
+    dot.add_css_class('ms-widget-accent-dot');
+    dot.set_size_request(7, 7);
+    dot.set_valign(Gtk.Align.CENTER);
+    row.append(dot);
+    row.append(makeLabel(title, 'ms-widget-header-title', {hexpand: true}));
+    return row;
+}
+
 export function setLabel(label, text) {
     if (label && label.get_label() !== text)
         label.set_label(text);

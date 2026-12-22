@@ -3,11 +3,12 @@
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {buildMonthGrid} from '../../lib/widgets/calendar.js';
-import {makeColumn, makeLabel, makeRow, pad2, setCssClass, setLabel, WEEKDAYS_MONDAY_FIRST} from './common.js';
+import {makeColumn, makeLabel, makeRow, makeWidgetHeader, pad2, setCssClass, setLabel, WEEKDAYS_MONDAY_FIRST} from './common.js';
 
 export class MonthWidgetContent {
-    constructor() {
+    constructor({showHeader = true} = {}) {
         this._signature = '';
+        this._showHeader = showHeader;
         this._cells = [];
         this.root = makeColumn(7);
         this.root.add_css_class('ms-widget-card');
@@ -15,12 +16,11 @@ export class MonthWidgetContent {
         this.root.set_hexpand(true);
         this.root.set_vexpand(true);
 
-        const header = makeRow(6);
-        this._title = makeLabel('', 'ms-widget-month-title', {hexpand: true});
+        const header = makeWidgetHeader('月历');
         this._lunar = makeLabel('', 'ms-widget-month-lunar', {xalign: 1});
-        header.append(this._title);
         header.append(this._lunar);
-        this.root.append(header);
+        if (this._showHeader)
+            this.root.append(header);
 
         const weekdays = makeRow(0);
         for (const name of WEEKDAYS_MONDAY_FIRST) {
@@ -69,9 +69,8 @@ export class MonthWidgetContent {
             return;
         this._signature = signature;
 
-        setLabel(this._title, `${now.getFullYear()}年 ${pad2(now.getMonth() + 1)}月`);
-        this._lunar.set_visible(this._settings?.showLunar !== false);
-        setLabel(this._lunar, this._settings?.showLunar ? '农历' : '');
+        this._lunar.set_visible(true);
+        setLabel(this._lunar, `${now.getFullYear()}年 ${pad2(now.getMonth() + 1)}月`);
 
         const cells = buildMonthGrid(now.getFullYear(), now.getMonth() + 1, {
             weekStartsOn: this._settings?.weekStart ?? 1,

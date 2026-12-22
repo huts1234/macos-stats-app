@@ -4,7 +4,7 @@ import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {formatLunar} from '../../lib/widgets/calendar.js';
-import {makeColumn, makeLabel, makeRow, pad2, setLabel} from './common.js';
+import {makeColumn, makeLabel, makeRow, makeWidgetHeader, pad2, setLabel} from './common.js';
 import {MonthWidgetContent} from './month-widget.js';
 
 const AnalogClock = GObject.registerClass(
@@ -110,17 +110,26 @@ export class ComboWidgetContent {
     constructor(window) {
         this._window = window;
         this._lastSecond = -1;
-        this.root = makeRow(10);
+        this.root = makeColumn(8);
         this.root.add_css_class('ms-widget-card');
         this.root.add_css_class('ms-widget-combo');
         this.root.set_hexpand(true);
         this.root.set_vexpand(true);
 
-        this._month = new MonthWidgetContent();
+        const header = makeWidgetHeader('组合日历');
+        this.root.append(header);
+
+        const body = makeRow(10);
+        body.add_css_class('ms-widget-combo-body');
+        body.set_hexpand(true);
+        body.set_vexpand(true);
+
+        this._month = new MonthWidgetContent({showHeader: false});
         this._month.root.add_css_class('ms-widget-combo-month');
-        this.root.append(this._month.root);
+        body.append(this._month.root);
 
         const clockColumn = makeColumn(4);
+        clockColumn.add_css_class('ms-widget-combo-clock-panel');
         clockColumn.set_hexpand(true);
         clockColumn.set_vexpand(true);
         this._clock = new AnalogClock();
@@ -130,7 +139,8 @@ export class ComboWidgetContent {
         this._date = makeLabel('', 'ms-widget-combo-date', {xalign: 0.5});
         clockColumn.append(this._time);
         clockColumn.append(this._date);
-        this.root.append(clockColumn);
+        body.append(clockColumn);
+        this.root.append(body);
     }
 
     applySettings(settings) {

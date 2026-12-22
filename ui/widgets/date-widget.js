@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import {formatLunar, holidayForDate, lunarFestival, solarTerm} from '../../lib/widgets/calendar.js';
-import {makeColumn, makeLabel, makeRow, pad2, setLabel, WEEKDAYS} from './common.js';
+import {makeColumn, makeLabel, makeWidgetHeader, pad2, setLabel, WEEKDAYS} from './common.js';
 
 function holidayText(date) {
     const holiday = holidayForDate(date);
@@ -19,12 +19,12 @@ export class DateWidgetContent {
         this.root.set_hexpand(true);
         this.root.set_vexpand(true);
 
-        const top = makeRow(6);
-        this._weekday = makeLabel('', 'ms-widget-weekday', {hexpand: true});
+        const header = makeWidgetHeader('日期');
+        this._weekday = makeLabel('', 'ms-widget-weekday', {xalign: 1});
         this._holiday = makeLabel('', 'ms-widget-holiday', {xalign: 1});
-        top.append(this._weekday);
-        top.append(this._holiday);
-        this.root.append(top);
+        header.append(this._weekday);
+        header.append(this._holiday);
+        this.root.append(header);
 
         this._day = makeLabel('--', 'ms-widget-day-number', {xalign: 0.5, hexpand: true});
         this.root.append(this._day);

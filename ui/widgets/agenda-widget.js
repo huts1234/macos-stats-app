@@ -3,7 +3,7 @@
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {formatLunar, holidayForDate} from '../../lib/widgets/calendar.js';
-import {clearBox, makeColumn, makeLabel, makeRow, pad2, setLabel, WEEKDAYS} from './common.js';
+import {clearBox, makeColumn, makeLabel, makeRow, makeWidgetHeader, pad2, setLabel, WEEKDAYS} from './common.js';
 
 function eventStart(event) {
     if (event?.start instanceof Date)
@@ -49,10 +49,11 @@ export class AgendaWidgetContent {
         dateColumn.append(this._weekday);
 
         const titleColumn = makeColumn(2);
-        this._title = makeLabel('临近日程', 'ms-widget-agenda-title');
+        titleColumn.set_hexpand(true);
+        const titleHeader = makeWidgetHeader('临近日程');
         this._lunar = makeLabel('', 'ms-widget-agenda-lunar');
-        titleColumn.append(this._title);
-        titleColumn.append(this._lunar);
+        titleHeader.append(this._lunar);
+        titleColumn.append(titleHeader);
 
         header.append(dateColumn);
         header.append(titleColumn);

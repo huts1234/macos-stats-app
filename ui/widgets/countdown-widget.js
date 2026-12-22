@@ -13,8 +13,13 @@ export class CountdownWidgetContent {
         this.root.set_vexpand(true);
 
         const top = makeRow(6);
+        const dot = new Gtk.Box();
+        dot.add_css_class('ms-widget-accent-dot');
+        dot.set_size_request(7, 7);
+        dot.set_valign(Gtk.Align.CENTER);
         this._title = makeLabel('我的目标', 'ms-widget-countdown-title', {hexpand: true, ellipsize: true});
         this._badge = makeLabel('倒数日', 'ms-widget-countdown-badge', {xalign: 1});
+        top.append(dot);
         top.append(this._title);
         top.append(this._badge);
         this.root.append(top);

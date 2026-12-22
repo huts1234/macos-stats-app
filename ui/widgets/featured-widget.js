@@ -3,7 +3,7 @@
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {formatLunar, holidayForDate, lunarFestival, solarTerm} from '../../lib/widgets/calendar.js';
-import {makeColumn, makeLabel, makeRow, pad2, setLabel, WEEKDAYS} from './common.js';
+import {makeColumn, makeLabel, makeRow, makeWidgetHeader, pad2, setLabel, WEEKDAYS} from './common.js';
 
 function featuredExtra(date, settings) {
     const values = [];
@@ -24,6 +24,10 @@ export class FeaturedWidgetContent {
         this.root.add_css_class('ms-widget-featured');
         this.root.set_hexpand(true);
         this.root.set_vexpand(true);
+
+        const header = makeWidgetHeader('精选台历');
+        header.add_css_class('ms-widget-featured-header');
+        this.root.append(header);
 
         const spacer = makeColumn(0);
         spacer.set_vexpand(true);

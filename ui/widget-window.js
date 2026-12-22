@@ -88,6 +88,7 @@ export const WidgetWindow = GObject.registerClass(
             this._dragStart = null;
             this._lastDragUpdate = 0;
             this._menu = null;
+            this._badgeTimer = 0;
 
             this.add_css_class('ms-widget-window');
             this.set_size_request(params.record.width, params.record.height);
@@ -106,6 +107,20 @@ export const WidgetWindow = GObject.registerClass(
             this._content = createWidgetContent(this._record.type, this);
             this._overlay.add_overlay(this._content.root);
 
+            this._dragBadge = new Gtk.Label({
+                label: '拖动中 · 松开吸附',
+                visible: false,
+                halign: Gtk.Align.CENTER,
+                valign: Gtk.Align.START,
+                margin_top: 8,
+            });
+            this._dragBadge.add_css_class('ms-widget-drag-badge');
+            this._overlay.add_overlay(this._dragBadge);
+
+            this._grabCursor = Gdk.Cursor.new_from_name('grab');
+            this._grabbingCursor = Gdk.Cursor.new_from_name('grabbing');
+            this._overlay.set_cursor(this._grabCursor);
+
             this._applyTheme();
             this._content.applySettings?.(this._record.settings);
             this._installGestures();
@@ -113,6 +128,10 @@ export const WidgetWindow = GObject.registerClass(
 
             this.connect('destroy', () => {
                 this._destroyed = true;
+                if (this._badgeTimer) {
+                    GLib.source_remove(this._badgeTimer);
+                    this._badgeTimer = 0;
+                }
                 this._service?.onWidgetDestroyed?.(this._record.id);
             });
         }
@@ -123,6 +142,34 @@ export const WidgetWindow = GObject.registerClass(
 
         get content() {
             return this._content;
+        }
+
+        _setDragging(active) {
+            if (active)
+                this._overlay.add_css_class('ms-widget-dragging');
+            else
+                this._overlay.remove_css_class('ms-widget-dragging');
+            this._overlay.set_cursor(active ? this._grabbingCursor : this._grabCursor);
+            if (active)
+                this._showDragBadge('拖动中 · 松开吸附', 0);
+            else
+                this._dragBadge.set_visible(false);
+        }
+
+        _showDragBadge(text, duration = 800) {
+            if (this._badgeTimer) {
+                GLib.source_remove(this._badgeTimer);
+                this._badgeTimer = 0;
+            }
+            this._dragBadge.set_label(text);
+            this._dragBadge.set_visible(true);
+            if (duration > 0) {
+                this._badgeTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, duration, () => {
+                    this._dragBadge.set_visible(false);
+                    this._badgeTimer = 0;
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
         }
 
         _installGestures() {
@@ -136,6 +183,7 @@ export const WidgetWindow = GObject.registerClass(
                 const timestamp = event?.get_time?.() ?? Gdk.CURRENT_TIME;
                 this._dragging = true;
                 this._nativeDrag = false;
+                this._setDragging(true);
                 try {
                     Gdk.Toplevel.prototype.begin_move.call(
                         this, device, Gdk.BUTTON_PRIMARY, startX, startY, timestamp);
@@ -157,15 +205,21 @@ export const WidgetWindow = GObject.registerClass(
                     this._dragStart.y + offsetY);
             });
             this._dragGesture.connect('drag-end', () => {
+                let snapped = false;
                 if (this._dragging) {
                     const gridSize = this._service?.gridSize ?? 20;
                     const position = this._manager.snap(this._record.id, gridSize);
-                    if (position)
+                    if (position) {
                         this._service?.updateWidgetPosition(this._record.id, position);
+                        snapped = true;
+                    }
                 }
                 this._dragging = false;
                 this._nativeDrag = false;
                 this._dragStart = null;
+                this._setDragging(false);
+                if (snapped)
+                    this._showDragBadge('已吸附到网格', 800);
             });
             this._overlay.add_controller(this._dragGesture);
 

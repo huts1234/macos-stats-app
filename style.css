@@ -564,6 +564,131 @@ window.ms-widget-window {
     color: rgba(60, 60, 67, 0.55);
 }
 
+/* 与系统资源监视器统一的卡片语言 */
+
+.ms-widget-surface {
+    background-color: rgba(24, 24, 27, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 22px;
+    padding: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+}
+
+.ms-widget-surface:hover {
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.ms-widget-surface.ms-light {
+    background-color: rgba(250, 250, 252, 0.90);
+    border-color: rgba(0, 0, 0, 0.06);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.10);
+}
+
+.ms-widget-card {
+    background: transparent;
+    border-radius: 0;
+    padding: 0;
+}
+
+.ms-widget-header {
+    margin-bottom: 8px;
+}
+
+.ms-widget-header-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(235, 235, 245, 0.72);
+}
+
+.ms-widget-accent-dot {
+    min-width: 7px;
+    min-height: 7px;
+    border-radius: 50%;
+    margin-right: 2px;
+}
+
+.ms-widget-date .ms-widget-accent-dot,
+.ms-widget-featured .ms-widget-accent-dot {
+    background-color: #0A84FF;
+}
+
+.ms-widget-month .ms-widget-accent-dot {
+    background-color: #BF5AF2;
+}
+
+.ms-widget-combo .ms-widget-accent-dot {
+    background-color: #5E5CE6;
+}
+
+.ms-widget-agenda .ms-widget-accent-dot {
+    background-color: #FF9F0A;
+}
+
+.ms-widget-countdown .ms-widget-accent-dot {
+    background-color: #FF375F;
+}
+
+.ms-light .ms-widget-header-title {
+    color: rgba(60, 60, 67, 0.72);
+}
+
+.ms-widget-featured-header {
+    padding: 2px 4px;
+}
+
+.ms-widget-featured-header .ms-widget-header-title {
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.ms-widget-combo-clock-panel {
+    background-color: rgba(255, 255, 255, 0.055);
+    border-radius: 14px;
+    padding: 8px;
+}
+
+.ms-light .ms-widget-combo-clock-panel {
+    background-color: rgba(0, 0, 0, 0.045);
+}
+
+.ms-widget-agenda-event {
+    border-left: 3px solid #FF9F0A;
+    border-radius: 8px;
+}
+
+.ms-widget-countdown-value {
+    color: #FF375F;
+}
+
+.ms-light .ms-widget-countdown-value {
+    color: #d70015;
+}
+
+/* 拖动反馈：高亮边框、抓取光标和状态徽标 */
+
+.ms-widget-surface.ms-widget-dragging {
+    background-color: rgba(30, 30, 34, 0.96);
+    border-color: rgba(100, 210, 255, 0.72);
+    box-shadow: inset 0 0 0 1px rgba(100, 210, 255, 0.28),
+                0 18px 44px rgba(0, 0, 0, 0.38);
+}
+
+.ms-widget-surface.ms-light.ms-widget-dragging {
+    background-color: rgba(255, 255, 255, 0.97);
+    border-color: rgba(10, 132, 255, 0.72);
+    box-shadow: inset 0 0 0 1px rgba(10, 132, 255, 0.22),
+                0 18px 44px rgba(0, 0, 0, 0.20);
+}
+
+.ms-widget-drag-badge {
+    background-color: rgba(10, 132, 255, 0.92);
+    color: #ffffff;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 10px;
+    font-weight: 700;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
 /* 组件右键菜单与设置窗口 */
 
 .ms-widget-menu {
