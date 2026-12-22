@@ -21,8 +21,8 @@ const RETRY_DELAY_MS = 80;
 const RECHECK_DELAY_MS = 250;
 const MAX_ATTEMPTS = 50;
 
-const WIDGET_BUS_NAME = 'io.github.huts.MacosStats.WidgetManagerV3';
-const WIDGET_PATH = '/io/github/huts/MacosStats/WidgetManagerV3';
+const WIDGET_BUS_NAME = 'io.github.huts.MacosStats.WidgetManagerV4';
+const WIDGET_PATH = '/io/github/huts/MacosStats/WidgetManagerV4';
 const WIDGET_IFACE = 'io.github.huts.MacosStats.WidgetManager';
 
 const WIDGET_XML = `
@@ -36,6 +36,14 @@ const WIDGET_XML = `
       <arg name="id" type="s" direction="in"/>
       <arg name="x" type="i" direction="in"/>
       <arg name="y" type="i" direction="in"/>
+      <arg name="ok" type="b" direction="out"/>
+    </method>
+    <method name="CanPlaceWidget">
+      <arg name="id" type="s" direction="in"/>
+      <arg name="x" type="i" direction="in"/>
+      <arg name="y" type="i" direction="in"/>
+      <arg name="width" type="i" direction="in"/>
+      <arg name="height" type="i" direction="in"/>
       <arg name="ok" type="b" direction="out"/>
     </method>
     <method name="SnapWidget">
@@ -294,14 +302,7 @@ export default class MacosStatsPositioner extends Extension {
             this._monitorsChangedId = 0;
         }
 
-        // 先导出对象，再申请总线名；即使名字刚被旧实例释放，对象也已就绪。
-        try {
-            this._dbusConnection = Gio.bus_get_sync(Gio.BusType.SESSION, null);
-            this._exportWidgetManager(this._dbusConnection);
-        } catch (e) {
-            console.error(`[macos-stats-widgets] 连接会话总线失败: ${e.message}`);
-        }
-
+        // 在 bus_own_name 的回调中导出对象，确保对象与总线名在同一个连接上。
         this._dbusNameId = Gio.bus_own_name(
             Gio.BusType.SESSION,
             WIDGET_BUS_NAME,
@@ -417,6 +418,9 @@ export default class MacosStatsPositioner extends Extension {
                             break;
                         case 'MoveWidget':
                             result = this.MoveWidget(...args);
+                            break;
+                        case 'CanPlaceWidget':
+                            result = this.CanPlaceWidget(...args);
                             break;
                         case 'SnapWidget':
                             result = this.SnapWidget(...args);
@@ -646,10 +650,21 @@ export default class MacosStatsPositioner extends Extension {
         const area = workAreaFor(win);
         const nextX = clamp(x, area.x, area.x + area.width - rect.width);
         const nextY = clamp(y, area.y, area.y + area.height - rect.height);
-        if (!this._canPlace(id, nextX, nextY, rect.width, rect.height))
-            return new GLib.Variant('(b)', [false]);
         const moved = moveWindow(win, nextX, nextY);
         return new GLib.Variant('(b)', [moved]);
+    }
+
+    CanPlaceWidget(id, x, y, width, height) {
+        const win = this._findWidgetWindow(id);
+        if (!win)
+            return new GLib.Variant('(b)', [false]);
+        const rect = win.get_frame_rect();
+        const area = workAreaFor(win);
+        const nextX = clamp(x, area.x, area.x + area.width - rect.width);
+        const nextY = clamp(y, area.y, area.y + area.height - rect.height);
+        return new GLib.Variant('(b)', [
+            this._canPlace(id, nextX, nextY, width, height),
+        ]);
     }
 
     SnapWidget(id, gridSize) {
@@ -658,10 +673,12 @@ export default class MacosStatsPositioner extends Extension {
             return new GLib.Variant('((ii))', [[-1, -1]]);
 
         const step = Math.max(8, Math.round(gridSize));
+        const rect = win.get_frame_rect();
         const [x, y] = this._positionOf(win);
         const snappedX = Math.round(x / step) * step;
         const snappedY = Math.round(y / step) * step;
-        this.MoveWidget(id, snappedX, snappedY);
+        if (this._canPlace(id, snappedX, snappedY, rect.width, rect.height))
+            this.MoveWidget(id, snappedX, snappedY);
         return new GLib.Variant('((ii))', [this._positionOf(win)]);
     }
 

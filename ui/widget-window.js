@@ -199,15 +199,23 @@ export const WidgetWindow = GObject.registerClass(
                 if (now - this._lastDragUpdate < 40_000)
                     return;
                 this._lastDragUpdate = now;
-                const moved = this._manager.move(
+                const target = {
+                    x: this._dragStart.x + offsetX,
+                    y: this._dragStart.y + offsetY,
+                };
+                const moved = this._manager.move(this._record.id, target.x, target.y);
+                if (!moved) {
+                    this._setOverlap(true);
+                    return;
+                }
+                const allowed = this._manager.canPlace(
                     this._record.id,
-                    this._dragStart.x + offsetX,
-                    this._dragStart.y + offsetY);
-                if (moved) {
-                    this._lastValidPosition = {
-                        x: this._dragStart.x + offsetX,
-                        y: this._dragStart.y + offsetY,
-                    };
+                    target.x,
+                    target.y,
+                    this._record.width,
+                    this._record.height);
+                if (allowed) {
+                    this._lastValidPosition = target;
                     if (this._overlap) {
                         this._setOverlap(false);
                         this._showDragBadge('拖动中 · 松开吸附', 0);
