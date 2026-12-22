@@ -560,12 +560,20 @@ export const WidgetSettingsDialog = GObject.registerClass(
         });
         addFormRow(grid, row++, '宽度', this._widgetWidth);
 
+        const minHeight = {
+            featured: 240,
+            date: 180,
+            month: 370,
+            combo: 380,
+            agenda: 400,
+            countdown: 200,
+        }[type] ?? 100;
         this._widgetHeight = new Gtk.SpinButton({
             adjustment: new Gtk.Adjustment({
-                lower: 100,
+                lower: minHeight,
                 upper: 1600,
                 step_increment: 10,
-                value: this._record.height,
+                value: Math.max(minHeight, this._record.height),
             }),
             digits: 0,
         });
