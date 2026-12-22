@@ -50,6 +50,9 @@ uninstall() {
     rm -f "${ICON_DIR}/${APP_NAME}.svg"
     rm -f "${AUTOSTART_DIR}/${APP_NAME}.desktop"
     rm -rf "${EXT_DIR}/${EXT_UUID}"
+    if [[ -x "${SOURCE_DIR}/scripts/unpatch-ding.sh" ]]; then
+        "${SOURCE_DIR}/scripts/unpatch-ding.sh" || true
+    fi
 
     # 刷新桌面数据库
     command -v update-desktop-database >/dev/null 2>&1 && \
@@ -72,6 +75,7 @@ install() {
           "${SOURCE_DIR}/lib" \
           "${SOURCE_DIR}/ui" \
           "${SOURCE_DIR}/tests" \
+          "${SOURCE_DIR}/data" \
           "${APP_DIR}/"
     chmod +x "${APP_DIR}/run.sh"
 
@@ -96,12 +100,12 @@ EOF
 Type=Application
 Name=系统监视器
 GenericName=系统监视器
-Comment=macOS 风格桌面小组件：CPU、内存、网络、GPU、磁盘
+Comment=macOS 风格桌面小组件：系统监控、日历、临近日程与倒数日
 Exec=${BIN_DIR}/${APP_NAME}
 Icon=${APP_NAME}
 Terminal=false
 Categories=System;Monitor;
-Keywords=macos;stats;cpu;memory;network;gpu;disk;监控;系统;监视器;
+Keywords=macos;stats;cpu;memory;network;gpu;disk;calendar;widget;监控;系统;监视器;日历;小组件;
 StartupNotify=false
 StartupWMClass=${APP_ID}
 EOF
@@ -141,6 +145,13 @@ EOF
         fi
     fi
 
+    # 6.1 Ding 桌面右键菜单补丁（用户目录副本，不修改系统文件）
+    if [[ "${WITH_HELPER}" -eq 1 && -x "${SOURCE_DIR}/scripts/patch-ding.sh" ]]; then
+        if ! "${SOURCE_DIR}/scripts/patch-ding.sh"; then
+            echo "警告：Ding 右键补丁未应用，桌面空白处暂时不会显示“添加桌面小组件”。" >&2
+        fi
+    fi
+
     # 7. 刷新桌面数据库和图标缓存
     command -v update-desktop-database >/dev/null 2>&1 && \
         update-desktop-database "${DESKTOP_DIR}" 2>/dev/null || true
@@ -156,10 +167,11 @@ EOF
     echo "  自启动：  ${AUTOSTART_DIR}/${APP_NAME}.desktop"
     if [[ "${WITH_HELPER}" -eq 1 ]]; then
         echo "  窗口辅助：${EXT_DIR}/${EXT_UUID}"
-        echo "            （贴右 · 所有工作区 · 不进 dock）"
+        echo "            （贴右 · 所有工作区 · 不进 dock · 桌面组件管理）"
+        echo "桌面右键：添加桌面小组件 / 桌面小组件设置"
         echo ""
         echo "注意：GNOME 在 Wayland 下不能热重载扩展。"
-        echo "      请注销并重新登录一次，扩展才会生效。"
+        echo "      请注销并重新登录一次，扩展和 Ding 右键菜单才会生效。"
     fi
     echo ""
     echo "立即启动：macos-stats"

@@ -1,25 +1,67 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// 「系统监视器」窗口辅助。
+// 「系统监视器 / 桌面小组件」窗口辅助。
 //
 // Wayland 协议不允许应用自行设置窗口位置，也没有「所有工作区」「跳过
-// 任务栏」的客户端 API，所以由这个极简扩展代劳：
-//   - 窗口创建后移到当前显示器工作区的右侧
-//   - 固定到所有工作区（sticky）
-//   - 隐藏于 dock / 任务栏的窗口列表
-//
-// 本扩展不提供任何界面；用户之后仍可自由拖动窗口，扩展不会再次干预。
+// 任务栏」的客户端 API，所以由这个扩展代劳：
+//   - 监视器窗口创建后移到当前显示器工作区右侧
+//   - 桌面小组件窗口放到桌面层、固定到所有工作区、隐藏于 dock
+//   - 通过 D-Bus 接受小组件拖动、网格吸附和调整大小请求
 
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 
-// GNOME 49 起 Extension 不再是全局变量，必须显式导入。
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const APP_TITLE = '系统监视器';
+const WIDGET_TITLE_PREFIX = '桌面小组件 · ';
 const DEFAULT_MARGIN = 12;
 const RETRY_DELAY_MS = 80;
 const RECHECK_DELAY_MS = 250;
 const MAX_ATTEMPTS = 50;
+
+const WIDGET_BUS_NAME = 'io.github.huts.MacosStats.WidgetManager';
+const WIDGET_PATH = '/io/github/huts/MacosStats/WidgetManager';
+const WIDGET_IFACE = 'io.github.huts.MacosStats.WidgetManager';
+
+const WIDGET_XML = `
+<node>
+  <interface name="io.github.huts.MacosStats.WidgetManager">
+    <method name="GetWidgetPosition">
+      <arg name="id" type="s" direction="in"/>
+      <arg name="position" type="(ii)" direction="out"/>
+    </method>
+    <method name="MoveWidget">
+      <arg name="id" type="s" direction="in"/>
+      <arg name="x" type="i" direction="in"/>
+      <arg name="y" type="i" direction="in"/>
+      <arg name="ok" type="b" direction="out"/>
+    </method>
+    <method name="SnapWidget">
+      <arg name="id" type="s" direction="in"/>
+      <arg name="gridSize" type="i" direction="in"/>
+      <arg name="position" type="(ii)" direction="out"/>
+    </method>
+    <method name="ResizeWidget">
+      <arg name="id" type="s" direction="in"/>
+      <arg name="width" type="i" direction="in"/>
+      <arg name="height" type="i" direction="in"/>
+      <arg name="ok" type="b" direction="out"/>
+    </method>
+  </interface>
+</node>`;
+
+function readJson(path, fallback = {}) {
+    try {
+        const [ok, contents] = GLib.file_get_contents(path);
+        if (!ok)
+            return fallback;
+        return JSON.parse(new TextDecoder('utf-8').decode(contents));
+    } catch (e) {
+        return fallback;
+    }
+}
 
 function configPath() {
     return GLib.build_filenamev([
@@ -27,20 +69,20 @@ function configPath() {
     ]);
 }
 
-/** 读取应用的配置文件，允许用户在里面调 margin / 关掉贴右。 */
-function readConfig() {
-    try {
-        const [ok, contents] = GLib.file_get_contents(configPath());
-        if (!ok)
-            return {};
-        return JSON.parse(new TextDecoder('utf-8').decode(contents));
-    } catch (e) {
-        return {};
-    }
+function widgetsPath() {
+    return GLib.build_filenamev([
+        GLib.get_user_config_dir(), 'macos-stats', 'widgets.json',
+    ]);
 }
 
-/** 判断一个 MetaWindow 是不是我们的应用窗口。 */
-function matchesApp(win) {
+function readWidgetRecord(id) {
+    const state = readJson(widgetsPath(), {widgets: []});
+    if (!Array.isArray(state.widgets))
+        return null;
+    return state.widgets.find(widget => widget.id === id) ?? null;
+}
+
+function windowInfo(win) {
     let wmClass = '';
     let appId = '';
     let title = '';
@@ -63,10 +105,29 @@ function matchesApp(win) {
         // ignore
     }
 
+    return {wmClass, appId, title};
+}
+
+function widgetIdFromWindow(win) {
+    const {title} = windowInfo(win);
+    if (!title.startsWith(WIDGET_TITLE_PREFIX))
+        return null;
+    const id = title.slice(WIDGET_TITLE_PREFIX.length).trim();
+    return /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+}
+
+function matchesStatsWindow(win) {
+    const {wmClass, appId, title} = windowInfo(win);
+    if (title.startsWith(WIDGET_TITLE_PREFIX))
+        return false;
+
     const haystack = `${wmClass} ${appId} ${title}`;
     const normalized = haystack.toLowerCase().replace(/[.\-_]/g, '');
+    return normalized.includes('macosstats') || title.includes(APP_TITLE);
+}
 
-    return normalized.includes('macosstats') || haystack.includes(APP_TITLE);
+function isOurWindow(win) {
+    return matchesStatsWindow(win) || widgetIdFromWindow(win) !== null;
 }
 
 /** 取窗口所在显示器的工作区（排除面板和 dock）。 */
@@ -96,7 +157,7 @@ function workAreaFor(win) {
 /** 移动窗口；不同 GNOME 版本的 API 名字略有差异，逐个尝试。 */
 function moveWindow(win, x, y) {
     try {
-        win.move_frame(true, x, y);
+        win.move_frame(true, Math.round(x), Math.round(y));
         return true;
     } catch (e) {
         console.error(`[macos-stats-pos] move_frame 不可用: ${e.message}`);
@@ -104,7 +165,7 @@ function moveWindow(win, x, y) {
 
     try {
         const rect = win.get_frame_rect();
-        win.move_resize_frame(true, x, y, rect.width, rect.height);
+        win.move_resize_frame(true, Math.round(x), Math.round(y), rect.width, rect.height);
         return true;
     } catch (e) {
         console.error(`[macos-stats-pos] move_resize_frame 不可用: ${e.message}`);
@@ -112,11 +173,21 @@ function moveWindow(win, x, y) {
     }
 }
 
-/**
- * 设置「跳过任务栏 / dock」。
- * GNOME 49 移除了 Meta.Window.set_skip_taskbar()，改用
- * hide_from_window_list() / show_in_window_list()。
- */
+function resizeWindow(win, x, y, width, height) {
+    try {
+        win.move_resize_frame(
+            true, Math.round(x), Math.round(y), Math.round(width), Math.round(height));
+        return true;
+    } catch (e) {
+        console.error(`[macos-stats-pos] 调整小组件大小失败: ${e.message}`);
+        return false;
+    }
+}
+
+function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+}
+
 function setSkipTaskbar(win, skip) {
     if (typeof win.set_skip_taskbar === 'function') {
         try {
@@ -136,6 +207,24 @@ function setSkipTaskbar(win, skip) {
     } catch (e) {
         console.error(`[macos-stats-pos] 无法设置 skip_taskbar: ${e.message}`);
         return false;
+    }
+}
+
+function setDesktopType(win) {
+    try {
+        win.set_type(Meta.WindowType.DESKTOP);
+        return true;
+    } catch (e) {
+        console.warn(`[macos-stats-widgets] 无法设置桌面层窗口: ${e.message}`);
+        return false;
+    }
+}
+
+function restoreWindowType(win) {
+    try {
+        win.set_type(Meta.WindowType.NORMAL);
+    } catch (e) {
+        // ignore
     }
 }
 
@@ -166,7 +255,6 @@ function listAllWindows() {
 
         try {
             for (const win of workspace.list_windows()) {
-                // sticky 窗口会出现在每个工作区，去重避免重复处理
                 if (seen.has(win))
                     continue;
                 seen.add(win);
@@ -182,7 +270,8 @@ function listAllWindows() {
 
 export default class MacosStatsPositioner extends Extension {
     enable() {
-        const config = readConfig();
+        this._enabled = true;
+        const config = readJson(configPath(), {});
 
         this._margin = Number.isFinite(config.edgeMargin)
             ? Math.max(0, Math.round(config.edgeMargin))
@@ -192,21 +281,56 @@ export default class MacosStatsPositioner extends Extension {
         this._hideFromDock = config.hideFromDock !== false;
 
         this._pending = new Set();
+        this._widgetWindows = new Map();
+        this._widgetSignals = new Map();
+        this._dbusConnection = null;
+        this._dbusObject = null;
+
         this._windowCreatedId = global.display.connect(
             'window-created', (_display, win) => this._onWindowCreated(win));
 
+        try {
+            this._monitorsChangedId = global.display.connect(
+                'monitors-changed', () => this._repositionWidgets());
+        } catch (e) {
+            this._monitorsChangedId = 0;
+        }
+
+        this._dbusNameId = Gio.bus_own_name(
+            Gio.BusType.SESSION,
+            WIDGET_BUS_NAME,
+            Gio.BusNameOwnerFlags.NONE,
+            (connection, _name) => this._onBusAcquired(connection),
+            (_connection, _name) => this._onBusLost(),
+            null);
+
         // 扩展启用时窗口可能已经存在（例如应用比扩展先启动）
         for (const win of listAllWindows()) {
-            if (matchesApp(win))
+            if (isOurWindow(win))
                 this._onWindowCreated(win);
         }
     }
 
     disable() {
+        this._enabled = false;
+
         if (this._windowCreatedId) {
             global.display.disconnect(this._windowCreatedId);
             this._windowCreatedId = 0;
         }
+        if (this._monitorsChangedId) {
+            try {
+                global.display.disconnect(this._monitorsChangedId);
+            } catch (e) {
+                // ignore
+            }
+            this._monitorsChangedId = 0;
+        }
+        if (this._dbusNameId) {
+            Gio.bus_unown_name(this._dbusNameId);
+            this._dbusNameId = 0;
+        }
+        this._onBusLost();
 
         for (const id of this._pending ?? []) {
             try {
@@ -218,9 +342,25 @@ export default class MacosStatsPositioner extends Extension {
         this._pending?.clear();
         this._pending = null;
 
+        for (const [id, signalId] of this._widgetSignals ?? []) {
+            const win = this._widgetWindows.get(id);
+            if (win && signalId) {
+                try {
+                    win.disconnect(signalId);
+                } catch (e) {
+                    // ignore
+                }
+            }
+        }
+        this._widgetSignals?.clear();
+
         // 撤掉我们加在窗口上的标记，让窗口恢复普通行为
-        for (const win of listAllWindows()) {
-            if (!matchesApp(win))
+        const windows = new Set(listAllWindows());
+        for (const win of this._widgetWindows?.values() ?? [])
+            windows.add(win);
+
+        for (const win of windows) {
+            if (!isOurWindow(win))
                 continue;
             try {
                 win.unstick();
@@ -228,13 +368,39 @@ export default class MacosStatsPositioner extends Extension {
                 // ignore
             }
             setSkipTaskbar(win, false);
+            if (widgetIdFromWindow(win))
+                restoreWindowType(win);
+        }
+
+        this._widgetWindows?.clear();
+        this._widgetWindows = null;
+    }
+
+    _onBusAcquired(connection) {
+        if (!this._enabled)
+            return;
+        this._dbusConnection = connection;
+        try {
+            this._dbusObject = Gio.DBusExportedObject.wrapJSObject(WIDGET_XML, this);
+            this._dbusObject.export(connection, WIDGET_PATH);
+        } catch (e) {
+            console.error(`[macos-stats-widgets] 导出窗口管理接口失败: ${e.message}`);
+            this._dbusObject = null;
         }
     }
 
-    /**
-     * 让窗口出现在所有工作区，并且不出现在 dock / 任务栏里。
-     * 这两件事同样只有窗口管理器能做，所以一并由本扩展代劳。
-     */
+    _onBusLost() {
+        if (this._dbusObject) {
+            try {
+                this._dbusObject.unexport();
+            } catch (e) {
+                // ignore
+            }
+        }
+        this._dbusObject = null;
+        this._dbusConnection = null;
+    }
+
     _applyWindowFlags(win) {
         if (this._stickToAllWorkspaces) {
             try {
@@ -251,13 +417,16 @@ export default class MacosStatsPositioner extends Extension {
     }
 
     _onWindowCreated(win) {
-        if (!win)
+        if (!win || !this._enabled)
             return;
 
-        if (!this._pinRight && !this._stickToAllWorkspaces && !this._hideFromDock)
+        const widgetId = widgetIdFromWindow(win);
+        if (widgetId) {
+            this._handleWidgetWindow(win, widgetId);
             return;
+        }
 
-        if (matchesApp(win)) {
+        if (matchesStatsWindow(win)) {
             this._handleWindow(win);
             return;
         }
@@ -266,8 +435,13 @@ export default class MacosStatsPositioner extends Extension {
         // 直接匹配会漏掉目标窗口。等它映射完成后再确认一次。
         const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RECHECK_DELAY_MS, () => {
             this._pending?.delete(id);
+            if (!this._enabled)
+                return GLib.SOURCE_REMOVE;
             try {
-                if (matchesApp(win))
+                const candidateId = widgetIdFromWindow(win);
+                if (candidateId)
+                    this._handleWidgetWindow(win, candidateId);
+                else if (matchesStatsWindow(win))
                     this._handleWindow(win);
             } catch (e) {
                 // 窗口可能已经销毁
@@ -277,12 +451,144 @@ export default class MacosStatsPositioner extends Extension {
         this._pending?.add(id);
     }
 
-    /** 对已确认的目标窗口施加所有窗口管理器层面的设置。 */
+    /** 对已确认的监视器窗口施加所有窗口管理器层面的设置。 */
     _handleWindow(win) {
         this._applyWindowFlags(win);
-
         if (this._pinRight)
             this._scheduleMove(win, 0);
+    }
+
+    _handleWidgetWindow(win, id) {
+        if (this._widgetWindows.get(id) === win)
+            return;
+
+        setDesktopType(win);
+        this._applyWindowFlags(win);
+        this._widgetWindows.set(id, win);
+
+        try {
+            const signalId = win.connect('unmanaged', () => {
+                if (this._widgetWindows.get(id) === win)
+                    this._widgetWindows.delete(id);
+                this._widgetSignals.delete(id);
+            });
+            this._widgetSignals.set(id, signalId);
+        } catch (e) {
+            // 某些版本没有 unmanaged 信号
+        }
+
+        this._scheduleWidgetMove(win, id, 0);
+    }
+
+    _scheduleWidgetMove(win, id, attempt) {
+        if (attempt >= MAX_ATTEMPTS || !this._enabled)
+            return;
+
+        const timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RETRY_DELAY_MS, () => {
+            this._pending?.delete(timerId);
+            if (!this._enabled)
+                return GLib.SOURCE_REMOVE;
+
+            let rect = null;
+            try {
+                rect = win.get_frame_rect();
+            } catch (e) {
+                return GLib.SOURCE_REMOVE;
+            }
+
+            if (!rect || rect.width <= 1 || rect.height <= 1) {
+                this._scheduleWidgetMove(win, id, attempt + 1);
+                return GLib.SOURCE_REMOVE;
+            }
+
+            const record = readWidgetRecord(id);
+            const x = Number.isFinite(record?.x) ? record.x : 80;
+            const y = Number.isFinite(record?.y) ? record.y : 80;
+            const area = workAreaFor(win);
+            const clampedX = clamp(x, area.x, area.x + area.width - rect.width);
+            const clampedY = clamp(y, area.y, area.y + area.height - rect.height);
+            moveWindow(win, clampedX, clampedY);
+            return GLib.SOURCE_REMOVE;
+        });
+        this._pending?.add(timerId);
+    }
+
+    _repositionWidgets() {
+        for (const [id, win] of this._widgetWindows ?? []) {
+            try {
+                const record = readWidgetRecord(id);
+                if (!record)
+                    continue;
+                const rect = win.get_frame_rect();
+                const area = workAreaFor(win);
+                moveWindow(
+                    win,
+                    clamp(record.x, area.x, area.x + area.width - rect.width),
+                    clamp(record.y, area.y, area.y + area.height - rect.height));
+            } catch (e) {
+                // 窗口可能已经销毁
+            }
+        }
+    }
+
+    _findWidgetWindow(id) {
+        const known = this._widgetWindows.get(id);
+        if (known)
+            return known;
+
+        for (const win of listAllWindows()) {
+            if (widgetIdFromWindow(win) === id) {
+                this._widgetWindows.set(id, win);
+                return win;
+            }
+        }
+        return null;
+    }
+
+    _positionOf(win) {
+        const rect = win.get_frame_rect();
+        return [Math.round(rect.x), Math.round(rect.y)];
+    }
+
+    GetWidgetPosition(id) {
+        const win = this._findWidgetWindow(id);
+        return win ? this._positionOf(win) : [-1, -1];
+    }
+
+    MoveWidget(id, x, y) {
+        const win = this._findWidgetWindow(id);
+        if (!win)
+            return false;
+        const rect = win.get_frame_rect();
+        const area = workAreaFor(win);
+        return moveWindow(
+            win,
+            clamp(x, area.x, area.x + area.width - rect.width),
+            clamp(y, area.y, area.y + area.height - rect.height));
+    }
+
+    SnapWidget(id, gridSize) {
+        const win = this._findWidgetWindow(id);
+        if (!win)
+            return [-1, -1];
+
+        const step = Math.max(8, Math.round(gridSize));
+        const [x, y] = this._positionOf(win);
+        const snappedX = Math.round(x / step) * step;
+        const snappedY = Math.round(y / step) * step;
+        this.MoveWidget(id, snappedX, snappedY);
+        return this._positionOf(win);
+    }
+
+    ResizeWidget(id, width, height) {
+        const win = this._findWidgetWindow(id);
+        if (!win)
+            return false;
+        const rect = win.get_frame_rect();
+        const area = workAreaFor(win);
+        const nextWidth = clamp(width, 160, area.width);
+        const nextHeight = clamp(height, 100, area.height);
+        return resizeWindow(win, rect.x, rect.y, nextWidth, nextHeight);
     }
 
     /**
@@ -310,8 +616,6 @@ export default class MacosStatsPositioner extends Extension {
 
             const area = workAreaFor(win);
             const x = Math.round(area.x + area.width - rect.width - this._margin);
-
-            // 默认贴工作区右上角；窗口比工作区还高时就对齐顶部，避免跑出屏幕
             let y = Math.round(area.y + this._margin);
             if (rect.height > area.height - this._margin * 2)
                 y = Math.round(area.y);

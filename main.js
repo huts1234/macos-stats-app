@@ -9,6 +9,8 @@ import System from 'system';
 import {StatsWindow} from './ui/stats-window.js';
 import {loadConfig, saveConfig} from './lib/config.js';
 import {TrayIcon} from './lib/tray.js';
+import {WidgetService} from './lib/widgets/service.js';
+import {WidgetAppDbus} from './lib/widgets/widget-dbus.js';
 
 const APP_ID = 'io.github.huts.MacosStats';
 const TRAY_FALLBACK_MS = 3000;
@@ -34,6 +36,10 @@ function parseOptions(argv) {
         startHidden: argv.includes('--hidden') ||
             (!argv.includes('--show') && config.startHidden !== false),
         closeToTray: config.closeToTray !== false,
+        addWidget: null,
+        widgetX: 80,
+        widgetY: 80,
+        showWidgetSettings: false,
     };
 
     for (const arg of argv) {
@@ -51,6 +57,14 @@ function parseOptions(argv) {
             options.displayMode = 'ring';
         else if (arg === '--bar')
             options.displayMode = 'bar';
+        else if (arg.startsWith('--add-widget='))
+            options.addWidget = arg.slice('--add-widget='.length);
+        else if (arg.startsWith('--widget-x='))
+            options.widgetX = Number.parseInt(arg.slice('--widget-x='.length), 10) || 80;
+        else if (arg.startsWith('--widget-y='))
+            options.widgetY = Number.parseInt(arg.slice('--widget-y='.length), 10) || 80;
+        else if (arg === '--widget-settings')
+            options.showWidgetSettings = true;
     }
 
     return options;
@@ -111,6 +125,10 @@ if (argv.includes('--help') || argv.includes('-h')) {
     print('  --width=380    窗口宽度');
     print('  --show         启动后直接显示窗口');
     print('  --hidden       只驻留系统托盘，不弹出窗口（默认）');
+    print('  --add-widget=T  添加桌面小组件: featured/date/month/combo/agenda/countdown');
+    print('  --widget-x=N    新组件横坐标（配合 --add-widget）');
+    print('  --widget-y=N    新组件纵坐标（配合 --add-widget）');
+    print('  --widget-settings  打开桌面小组件设置');
     System.exit(0);
 } else {
     const app = new Gtk.Application({
@@ -120,6 +138,8 @@ if (argv.includes('--help') || argv.includes('-h')) {
 
     let window = null;
     let tray = null;
+    let widgetService = null;
+    let widgetDbus = null;
     let started = false;
     let startupHold = false;
 
@@ -134,7 +154,6 @@ if (argv.includes('--help') || argv.includes('-h')) {
         if (window)
             return window;
 
-        loadStylesheet();
         window = new StatsWindow({
             application: app,
             options,
@@ -164,6 +183,20 @@ if (argv.includes('--help') || argv.includes('-h')) {
         return window;
     }
 
+    function ensureWidgetService() {
+        if (widgetService)
+            return widgetService;
+
+        widgetService = new WidgetService({
+            application: app,
+            theme: options.theme,
+        });
+        widgetService.start();
+        widgetDbus = new WidgetAppDbus(widgetService);
+        widgetDbus.start();
+        return widgetService;
+    }
+
     function showWindow() {
         const win = ensureWindow();
         win.present();
@@ -183,6 +216,10 @@ if (argv.includes('--help') || argv.includes('-h')) {
     function quitApp() {
         tray?.destroy();
         tray = null;
+        widgetDbus?.stop();
+        widgetDbus = null;
+        widgetService?.shutdown();
+        widgetService = null;
 
         if (window) {
             const win = window;
@@ -223,7 +260,8 @@ if (argv.includes('--help') || argv.includes('-h')) {
                 {id: 2, label: '切换条形 / 圆环', action: toggleDisplayMode},
                 {id: 3, label: '切换深色 / 浅色', action: toggleTheme},
                 {id: 4, type: 'separator'},
-                {id: 5, label: '退出', action: quitApp},
+                {id: 5, label: '桌面小组件设置…', action: () => ensureWidgetService().showSettings()},
+                {id: 6, label: '退出', action: quitApp},
             ],
             onActivate: toggleWindow,
         });
@@ -233,7 +271,25 @@ if (argv.includes('--help') || argv.includes('-h')) {
     app.connect('activate', () => {
         if (!started) {
             started = true;
+            loadStylesheet();
+            ensureWidgetService();
             ensureTray();
+
+            if (options.addWidget) {
+                const type = options.addWidget;
+                const x = options.widgetX;
+                const y = options.widgetY;
+                GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                    widgetService?.addWidget(type, x, y);
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+            if (options.showWidgetSettings) {
+                GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                    widgetService?.showSettings();
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
 
             if (options.startHidden) {
                 // 托盘宿主没出现（例如没装 AppIndicator 扩展）时，
@@ -258,6 +314,10 @@ if (argv.includes('--help') || argv.includes('-h')) {
     app.connect('shutdown', () => {
         tray?.destroy();
         tray = null;
+        widgetDbus?.stop();
+        widgetDbus = null;
+        widgetService?.shutdown();
+        widgetService = null;
         window = null;
     });
 

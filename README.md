@@ -1,12 +1,14 @@
 # 系统监视器
 
-macOS 风格的 Linux 桌面系统监控小组件。**独立 GTK4 应用程序**，不依赖 GNOME Shell 扩展也能运行。
+macOS 风格的 Linux 桌面系统监控与日历小组件。**独立 GTK4 应用程序**，不依赖 GNOME Shell 扩展也能运行。
 
-实时显示：CPU 总占用与每核心负载、内存与交换空间、网络速率与流量、GPU 利用率与显存、磁盘分区占用，并自动识别外接硬盘。
+实时显示：CPU 总占用与每核心负载、内存与交换空间、网络速率与流量、GPU 利用率与显存、磁盘分区占用，并自动识别外接硬盘。额外提供精选台历、日期、月历、组合日历、临近日程和倒数日六类桌面小组件。
 
 ![系统监视器截图](docs/screenshot.png)
 
 ## 安装
+
+依赖：`gjs`、GTK4、GLib/GIO；Ding 右键补丁额外需要 `python3`。
 
 ```bash
 cd macos-stats-app
@@ -22,13 +24,16 @@ cd macos-stats-app
 | `~/.local/share/applications/io.github.huts.MacosStats.desktop` | 应用菜单入口 |
 | `~/.local/share/icons/hicolor/scalable/apps/macos-stats.svg` | 应用图标 |
 | `~/.config/autostart/macos-stats.desktop` | 开机自启动 |
-| `~/.local/share/gnome-shell/extensions/macos-stats-pos@huts/` | 窗口辅助扩展（贴右 / 所有工作区 / 不进 dock） |
+| `~/.local/share/gnome-shell/extensions/macos-stats-pos@huts/` | 窗口辅助扩展（贴右 / 所有工作区 / 不进 dock / 桌面组件管理） |
+| `~/.local/share/gnome-shell/extensions/ding@rastersoft.com/` | 可选的 Ding 用户级补丁副本（桌面右键添加组件，卸载自动恢复系统 Ding） |
 
 只装应用、不装备定位扩展：
 
 ```bash
 ./install-app.sh --no-helper
 ```
+
+> 安装桌面组件功能后，请注销并重新登录一次。GNOME Shell 不能热重载扩展，Ding 的右键补丁也需要重新登录后才会加载。
 
 卸载：
 
@@ -47,6 +52,8 @@ macos-stats --ring             # 圆环显示方式
 macos-stats --bar              # 条形显示方式
 macos-stats --opacity=70       # 卡片不透明度 30-100
 macos-stats --width=440        # 窗口宽度
+macos-stats --widget-settings  # 打开桌面小组件设置
+macos-stats --add-widget=date --widget-x=100 --widget-y=100
 ```
 
 应用菜单里按 `Super` 搜索「系统监视器」也可以启动。
@@ -90,6 +97,44 @@ Wayland 协议**禁止应用自行设置窗口位置**（GTK4 也因此没有 `m
 
 切换只改可见性，数据每 1 秒照常刷新，所以圆环是实时跳动的。两种方式都不删信息——核心负载网格、分区明细、GPU 温度功耗、IP、SSID、信号强度、累计流量全部照常显示。
 
+## 桌面小组件
+
+安装辅助扩展和 Ding 补丁后，在**桌面空白处右键**：
+
+```text
+添加桌面小组件
+├─ 精选台历
+├─ 日期
+├─ 月历
+├─ 组合日历
+├─ 临近日程
+└─ 倒数日
+```
+
+- 组件会出现在右键位置，并自动放在桌面层、固定到所有工作区、隐藏 dock／任务栏图标。
+- 按住组件拖动，松开后按网格吸附；位置、大小和设置会持久保存。
+- 右键组件可打开“组件设置”、更换图片、复制或删除。
+- 托盘右键菜单中的“桌面小组件设置…”可管理全局图片、ICS 日历和手动日程。
+- 未安装辅助扩展时组件仍可显示，但 Wayland 下无法自行拖动。
+
+### 图片更新
+
+图片类组件支持三种来源：
+
+1. **单张本地图片**：默认模式，使用你选择的图片。
+2. **本地文件夹轮换**：按每天或每小时随机／顺序更换。
+3. **Unsplash 随机图片**：可填写 Access Key 和搜索关键词；无 Key、断网或下载失败时自动回退到本地图片／文件夹。
+
+所有图片类组件默认跟随全局图片设置，也可以在单个组件中覆盖。
+
+### 农历、节假日与日程
+
+- 农历使用系统 ICU 的中国历法，无需联网。
+- 内置 2025—2027 年中国法定节假日和调休数据。
+- 临近日程支持导入一个或多个 `.ics` 文件，并监听文件变化自动刷新。
+- 支持手动添加、编辑和删除日程；ICS 重复规则支持 `DAILY`、`WEEKLY`、`MONTHLY`、`YEARLY`。
+- 倒数日可自定义目标名称、日期和时间。
+
 ## 配置文件
 
 `~/.config/macos-stats/config.json`，切换主题和显示方式时自动写入：
@@ -109,6 +154,29 @@ Wayland 协议**禁止应用自行设置窗口位置**（GTK4 也因此没有 `m
 }
 ```
 
+桌面组件单独保存在 `~/.config/macos-stats/widgets.json`：
+
+```json
+{
+  "version": 1,
+  "gridSize": 20,
+  "theme": "dark",
+  "icsSources": [],
+  "image": {
+    "mode": "single",
+    "localPath": "",
+    "folderPath": "",
+    "order": "random",
+    "interval": "daily",
+    "unsplashAccessKey": "",
+    "unsplashQuery": "nature,landscape"
+  },
+  "widgets": []
+}
+```
+
+每个组件记录 `id`、`type`、位置、大小、主题和类型专属设置。手动日程保存在 `~/.config/macos-stats/events.json`，Unsplash 图片缓存位于 `~/.cache/macos-stats/widget-images/`。
+
 ## 数据来源
 
 | 指标 | 来源 | 刷新 |
@@ -122,6 +190,10 @@ Wayland 协议**禁止应用自行设置窗口位置**（GTK4 也因此没有 `m
 | AMD GPU | `/sys/class/drm/card*/device` | 1 秒 |
 | 磁盘容量 | GIO `query_filesystem_info`（异步） | 3 秒 |
 | 挂载 / 外接磁盘 | `/proc/mounts` + sysfs | 3 秒 |
+| 农历 / 月历 | ICU `zh-CN-u-ca-chinese` | 跨天 / 跨月 |
+| 法定节假日 | 内置 2025—2027 数据 | 跨天 |
+| 临近日程 | 本地 ICS + `events.json` | 1 分钟 / 文件变化 |
+| 组件图片 | 本地图片、文件夹、Unsplash | 每天 / 每小时 / 手动 |
 
 外接磁盘通过 sysfs 判断：设备路径含 `/usb`、`/thunderbolt`，或父块设备 `removable=1`。
 
@@ -152,6 +224,9 @@ journalctl --user -b -o cat | grep -iE "macos|gjs"
 - **AMD 核显显存偏小/偏大**：APU 无独立显存，显示的是共享显存（GTT），这是正常的
 - **NVIDIA 卡片不显示**：确认 `nvidia-smi` 可用且有权限
 - **外接硬盘没出现**：确认已挂载（在「文件」中打开一次），再等几秒
+- **桌面右键没有“添加桌面小组件”**：确认已注销并重新登录；检查 `~/.local/share/gnome-shell/extensions/ding@rastersoft.com/.macos-stats-patched` 是否存在。若安装时提示已有未标记的 Ding 用户副本，说明安装器为保护你的修改而跳过了补丁
+- **小组件无法拖动**：确认 `macos-stats-pos@huts` 扩展为 `ACTIVE`；Wayland 下必须由扩展代劳
+- **在线图片没有更新**：未配置 Unsplash Key 时会自动回退本地图片，这是预期行为
 
 ## 开发测试
 
@@ -159,6 +234,9 @@ journalctl --user -b -o cat | grep -iE "macos|gjs"
 
 ```bash
 gjs -m tests/monitor-test.js
+gjs -m tests/calendar-test.js
+gjs -m tests/events-test.js
+gjs -m tests/images-test.js
 ```
 
 ## 许可

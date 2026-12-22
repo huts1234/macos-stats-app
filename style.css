@@ -273,3 +273,322 @@ window.ms-window {
 .ms-light .ms-danger {
     color: #d70015;
 }
+
+/* 桌面小组件 */
+
+window.ms-widget-window {
+    background: transparent;
+}
+
+.ms-widget-surface {
+    background-color: rgba(24, 24, 27, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 22px;
+    padding: 14px;
+    font-family: "Red Hat Text", "Noto Sans CJK SC", "Noto Sans", sans-serif;
+}
+
+.ms-widget-surface label {
+    color: #f2f2f7;
+}
+
+.ms-widget-surface.ms-light {
+    background-color: rgba(250, 250, 252, 0.92);
+    border-color: rgba(0, 0, 0, 0.06);
+}
+
+.ms-widget-surface.ms-light label {
+    color: #1c1c1e;
+}
+
+.ms-widget-card {
+    background-color: rgba(255, 255, 255, 0.065);
+    border-radius: 16px;
+    padding: 12px;
+}
+
+.ms-widget-featured {
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.02) 20%, rgba(0, 0, 0, 0.78) 100%);
+    border-radius: 22px;
+    padding: 18px;
+}
+
+.ms-widget-featured-bottom {
+    padding: 12px 14px;
+    border-radius: 14px;
+    background-color: rgba(0, 0, 0, 0.28);
+}
+
+.ms-widget-featured label,
+.ms-widget-combo label {
+    color: #ffffff;
+}
+
+.ms-widget-featured-weekday,
+.ms-widget-featured-month {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.ms-widget-featured-extra,
+.ms-widget-featured-lunar {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.ms-widget-featured-day {
+    font-size: 72px;
+    font-weight: 700;
+}
+
+.ms-widget-weekday {
+    font-size: 13px;
+    font-weight: 600;
+    color: #64d2ff;
+}
+
+.ms-widget-holiday {
+    font-size: 10px;
+    color: #ff9f0a;
+}
+
+.ms-widget-day-number {
+    font-size: 64px;
+    font-weight: 700;
+}
+
+.ms-widget-month {
+    font-size: 12px;
+    color: rgba(235, 235, 245, 0.62);
+}
+
+.ms-widget-lunar {
+    font-size: 11px;
+    color: rgba(235, 235, 245, 0.55);
+}
+
+.ms-widget-month-title {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.ms-widget-month-lunar {
+    font-size: 10px;
+    color: rgba(235, 235, 245, 0.5);
+}
+
+.ms-widget-weekday-cell {
+    font-size: 10px;
+    color: rgba(235, 235, 245, 0.48);
+    padding: 2px;
+}
+
+.ms-widget-calendar-cell {
+    border-radius: 8px;
+    padding: 1px;
+}
+
+.ms-widget-calendar-day {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ms-widget-calendar-sub {
+    font-size: 8px;
+    color: rgba(235, 235, 245, 0.48);
+}
+
+.ms-widget-calendar-muted .ms-widget-calendar-day,
+.ms-widget-calendar-muted .ms-widget-calendar-sub {
+    color: rgba(235, 235, 245, 0.22);
+}
+
+.ms-widget-calendar-today {
+    background-color: #0a84ff;
+}
+
+.ms-widget-calendar-today .ms-widget-calendar-day,
+.ms-widget-calendar-today .ms-widget-calendar-sub {
+    color: #ffffff;
+}
+
+.ms-widget-calendar-holiday:not(.ms-widget-calendar-today) .ms-widget-calendar-day {
+    color: #ff9f0a;
+}
+
+.ms-widget-combo {
+    padding: 10px;
+}
+
+.ms-widget-combo-month {
+    background: transparent;
+    padding: 6px;
+}
+
+.ms-widget-combo-month .ms-widget-month-title {
+    font-size: 13px;
+}
+
+.ms-widget-combo-time {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.ms-widget-combo-date {
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.ms-widget-agenda-day {
+    font-size: 42px;
+    font-weight: 700;
+}
+
+.ms-widget-agenda-weekday {
+    font-size: 11px;
+    color: #64d2ff;
+}
+
+.ms-widget-agenda-title {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.ms-widget-agenda-lunar,
+.ms-widget-agenda-footer {
+    font-size: 10px;
+    color: rgba(235, 235, 245, 0.5);
+}
+
+.ms-widget-agenda-event {
+    background-color: rgba(255, 255, 255, 0.055);
+    border-radius: 10px;
+    padding: 7px 8px;
+}
+
+.ms-widget-event-month {
+    font-size: 9px;
+    color: rgba(235, 235, 245, 0.5);
+}
+
+.ms-widget-event-day {
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.ms-widget-event-title {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ms-widget-event-meta {
+    font-size: 9px;
+    color: rgba(235, 235, 245, 0.5);
+}
+
+.ms-widget-event-badge {
+    font-size: 9px;
+    color: #64d2ff;
+}
+
+.ms-widget-empty-title {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.ms-widget-empty-sub {
+    font-size: 10px;
+    color: rgba(235, 235, 245, 0.45);
+}
+
+.ms-widget-countdown-title {
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.ms-widget-countdown-badge {
+    font-size: 9px;
+    color: #bf5af2;
+}
+
+.ms-widget-countdown-value {
+    font-size: 72px;
+    font-weight: 700;
+}
+
+.ms-widget-countdown-unit {
+    font-size: 14px;
+    color: rgba(235, 235, 245, 0.6);
+}
+
+.ms-widget-countdown-time {
+    font-size: 12px;
+    color: #64d2ff;
+}
+
+.ms-widget-countdown-target {
+    font-size: 10px;
+    color: rgba(235, 235, 245, 0.5);
+}
+
+.ms-light .ms-widget-card {
+    background-color: rgba(0, 0, 0, 0.045);
+}
+
+.ms-light .ms-widget-month,
+.ms-light .ms-widget-lunar,
+.ms-light .ms-widget-month-lunar,
+.ms-light .ms-widget-weekday-cell,
+.ms-light .ms-widget-calendar-sub,
+.ms-light .ms-widget-calendar-muted .ms-widget-calendar-day,
+.ms-light .ms-widget-calendar-muted .ms-widget-calendar-sub,
+.ms-light .ms-widget-agenda-lunar,
+.ms-light .ms-widget-agenda-footer,
+.ms-light .ms-widget-event-month,
+.ms-light .ms-widget-event-meta,
+.ms-light .ms-widget-empty-sub,
+.ms-light .ms-widget-countdown-unit,
+.ms-light .ms-widget-countdown-target {
+    color: rgba(60, 60, 67, 0.55);
+}
+
+.ms-light .ms-widget-agenda-event {
+    background-color: rgba(0, 0, 0, 0.045);
+}
+
+/* 组件右键菜单与设置窗口 */
+
+.ms-widget-menu {
+    padding: 4px;
+}
+
+.ms-widget-menu-button {
+    padding: 6px 10px;
+    color: #1c1c1e;
+    background-image: none;
+}
+
+.ms-settings-label {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ms-settings-path {
+    font-size: 11px;
+    color: rgba(60, 60, 67, 0.65);
+}
+
+.ms-settings-note {
+    font-size: 11px;
+    color: rgba(60, 60, 67, 0.55);
+}
+
+.ms-settings-section {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.ms-settings-event-title {
+    font-size: 12px;
+    font-weight: 600;
+}
