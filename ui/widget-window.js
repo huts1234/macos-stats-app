@@ -117,8 +117,8 @@ export const WidgetWindow = GObject.registerClass(
             this._dragBadge.add_css_class('ms-widget-drag-badge');
             this._overlay.add_overlay(this._dragBadge);
 
-            this._grabCursor = Gdk.Cursor.new_from_name('grab');
-            this._grabbingCursor = Gdk.Cursor.new_from_name('grabbing');
+            this._grabCursor = Gdk.Cursor.new_from_name('grab', null);
+            this._grabbingCursor = Gdk.Cursor.new_from_name('grabbing', null);
             this._overlay.set_cursor(this._grabCursor);
 
             this._applyTheme();
