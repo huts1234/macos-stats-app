@@ -13,6 +13,7 @@ const AnalogClock = GObject.registerClass(
         _init() {
             super._init({hexpand: true, vexpand: true});
             this._date = new Date();
+            this._light = false;
             this.set_draw_func((_area, cr, width, height) => this._draw(cr, width, height));
         }
 
@@ -26,15 +27,20 @@ const AnalogClock = GObject.registerClass(
             const cx = width / 2;
             const cy = height / 2;
             const radius = size / 2;
+            const ink = this._light ? [0.12, 0.12, 0.14] : [0.95, 0.95, 0.97];
+            const setInk = alpha => cr.setSourceRGBA(ink[0], ink[1], ink[2], alpha);
 
             cr.save();
             cr.setLineCap(1);
             cr.setLineWidth(1);
-            cr.setSourceRGBA(1, 1, 1, 0.12);
+            if (this._light)
+                cr.setSourceRGBA(0, 0, 0, 0.06);
+            else
+                cr.setSourceRGBA(1, 1, 1, 0.12);
             cr.arc(cx, cy, radius, 0, Math.PI * 2);
             cr.fill();
 
-            cr.setSourceRGBA(1, 1, 1, 0.75);
+            setInk(0.75);
             cr.setLineWidth(1.2);
             cr.arc(cx, cy, radius - 1, 0, Math.PI * 2);
             cr.stroke();
@@ -45,7 +51,7 @@ const AnalogClock = GObject.registerClass(
                 const outer = radius - 5;
                 const inner = outer - (major ? 7 : 3);
                 cr.setLineWidth(major ? 1.8 : 0.8);
-                cr.setSourceRGBA(1, 1, 1, major ? 0.9 : 0.35);
+                setInk(major ? 0.9 : 0.35);
                 cr.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
                 cr.lineTo(cx + Math.cos(angle) * outer, cy + Math.sin(angle) * outer);
                 cr.stroke();
@@ -53,7 +59,7 @@ const AnalogClock = GObject.registerClass(
 
             cr.selectFontFace('Sans', 0, 0);
             cr.setFontSize(Math.max(9, radius * 0.16));
-            cr.setSourceRGBA(1, 1, 1, 0.9);
+            setInk(0.9);
             for (let number = 1; number <= 12; number++) {
                 const angle = (number / 12) * Math.PI * 2 - Math.PI / 2;
                 const textRadius = radius - Math.max(14, radius * 0.25);
@@ -69,9 +75,12 @@ const AnalogClock = GObject.registerClass(
             const minutes = this._date.getMinutes();
             const seconds = this._date.getSeconds();
 
-            const drawHand = (angle, length, lineWidth, red, green, blue) => {
+            const drawHand = (angle, length, lineWidth, color) => {
                 cr.setLineWidth(lineWidth);
-                cr.setSourceRGB(red, green, blue);
+                if (color)
+                    cr.setSourceRGB(...color);
+                else
+                    setInk(0.95);
                 cr.moveTo(cx, cy);
                 cr.lineTo(cx + Math.cos(angle) * length, cy + Math.sin(angle) * length);
                 cr.stroke();
@@ -79,15 +88,15 @@ const AnalogClock = GObject.registerClass(
 
             drawHand(
                 (hours / 12 + minutes / 720) * Math.PI * 2 - Math.PI / 2,
-                radius * 0.48, 3.2, 0.95, 0.95, 0.97);
+                radius * 0.48, 3.2, null);
             drawHand(
                 (minutes / 60 + seconds / 3600) * Math.PI * 2 - Math.PI / 2,
-                radius * 0.70, 2.1, 0.95, 0.95, 0.97);
+                radius * 0.70, 2.1, null);
 
             if (this._showSeconds !== false) {
                 drawHand(
                     (seconds / 60) * Math.PI * 2 - Math.PI / 2,
-                    radius * 0.78, 0.9, 1.0, 0.36, 0.30);
+                    radius * 0.78, 0.9, [1.0, 0.36, 0.30]);
             }
 
             cr.setSourceRGB(1.0, 0.36, 0.30);
@@ -128,6 +137,10 @@ export class ComboWidgetContent {
         this._settings = settings;
         this._month.applySettings(settings);
         this._clock._showSeconds = settings?.showSeconds !== false;
+        const theme = this._window?.record?.theme === 'auto'
+            ? this._window?.service?.theme ?? 'dark'
+            : this._window?.record?.theme ?? 'dark';
+        this._clock._light = theme === 'light';
         this._lastSecond = -1;
     }
 

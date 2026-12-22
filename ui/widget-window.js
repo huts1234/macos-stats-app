@@ -2,7 +2,6 @@
 
 import Gdk from 'gi://Gdk?version=4.0';
 import GdkPixbuf from 'gi://GdkPixbuf';
-import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
 
@@ -84,8 +83,6 @@ export const WidgetWindow = GObject.registerClass(
             this._manager = params.manager ?? new WidgetManagerClient();
             this._destroyed = false;
             this._dragging = false;
-            this._dragStart = null;
-            this._lastDragUpdate = 0;
             this._menu = null;
 
             this.add_css_class('ms-widget-window');
@@ -126,23 +123,19 @@ export const WidgetWindow = GObject.registerClass(
 
         _installGestures() {
             this._dragGesture = new Gtk.GestureDrag();
-            this._dragGesture.connect('drag-begin', () => {
-                this._dragStart = this._manager.getPosition(this._record.id);
-                this._dragging = this._dragStart !== null;
-            });
-            this._dragGesture.connect('drag-update', (_gesture, offsetX, offsetY) => {
-                if (!this._dragging || !this._dragStart)
-                    return;
-
-                const now = GLib.get_monotonic_time();
-                if (now - this._lastDragUpdate < 40_000)
-                    return;
-                this._lastDragUpdate = now;
-
-                this._manager.move(
-                    this._record.id,
-                    this._dragStart.x + offsetX,
-                    this._dragStart.y + offsetY);
+            this._dragGesture.connect('drag-begin', (_gesture, startX, startY) => {
+                // 使用 GDK 原生移动手势，Wayland 下由合成器直接移动窗口，
+                // 不依赖 GNOME 扩展 D-Bus；扩展可用时仍在结束后做网格吸附。
+                const event = this._dragGesture.get_current_event();
+                const seat = Gdk.Display.get_default().get_default_seat();
+                const device = event?.get_device?.() ?? seat?.get_pointer?.() ?? null;
+                const timestamp = event?.get_time?.() ?? Gdk.CURRENT_TIME;
+                this._dragging = true;
+                try {
+                    this.begin_move(device, Gdk.BUTTON_PRIMARY, startX, startY, timestamp);
+                } catch (e) {
+                    console.warn(`[macos-stats-widgets] 原生拖动失败: ${e.message}`);
+                }
             });
             this._dragGesture.connect('drag-end', () => {
                 if (this._dragging) {
@@ -152,7 +145,6 @@ export const WidgetWindow = GObject.registerClass(
                         this._service?.updateWidgetPosition(this._record.id, position);
                 }
                 this._dragging = false;
-                this._dragStart = null;
             });
             this._overlay.add_controller(this._dragGesture);
 

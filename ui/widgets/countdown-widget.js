@@ -53,8 +53,8 @@ export class CountdownWidgetContent {
         setLabel(this._title, this._settings?.title || '我的目标');
 
         if (!target) {
-            setLabel(this._value, '--');
-            setLabel(this._unit, '天');
+            setLabel(this._value, '—');
+            setLabel(this._unit, '');
             setLabel(this._time, '点击右键设置目标日期');
             setLabel(this._target, '');
             this._badge.set_label('未设置');

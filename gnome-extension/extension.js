@@ -210,16 +210,6 @@ function setSkipTaskbar(win, skip) {
     }
 }
 
-function setDesktopType(win) {
-    try {
-        win.set_type(Meta.WindowType.DESKTOP);
-        return true;
-    } catch (e) {
-        console.warn(`[macos-stats-widgets] 无法设置桌面层窗口: ${e.message}`);
-        return false;
-    }
-}
-
 function restoreWindowType(win) {
     try {
         win.set_type(Meta.WindowType.NORMAL);
@@ -476,7 +466,9 @@ export default class MacosStatsPositioner extends Extension {
         if (this._widgetWindows.get(id) === win)
             return;
 
-        setDesktopType(win);
+        // 使用普通窗口 + lower()，保持桌面层级的同时确保能接收鼠标事件。
+        // DESKTOP 类型窗口在部分 GNOME 版本上不允许拖动或输入。
+        restoreWindowType(win);
         this._applyWindowFlags(win);
         this._widgetWindows.set(id, win);
 
@@ -522,6 +514,11 @@ export default class MacosStatsPositioner extends Extension {
             const clampedX = clamp(x, area.x, area.x + area.width - rect.width);
             const clampedY = clamp(y, area.y, area.y + area.height - rect.height);
             moveWindow(win, clampedX, clampedY);
+            try {
+                win.lower();
+            } catch (e) {
+                // ignore
+            }
             return GLib.SOURCE_REMOVE;
         });
         this._pending?.add(timerId);

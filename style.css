@@ -556,6 +556,14 @@ window.ms-widget-window {
     background-color: rgba(0, 0, 0, 0.045);
 }
 
+.ms-light .ms-widget-combo label {
+    color: #1c1c1e;
+}
+
+.ms-light .ms-widget-combo-date {
+    color: rgba(60, 60, 67, 0.55);
+}
+
 /* 组件右键菜单与设置窗口 */
 
 .ms-widget-menu {
